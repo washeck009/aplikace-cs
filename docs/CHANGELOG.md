@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.5.1 – 2026-11-26 – Šarže zboží
+
+### Přidáno
+- **Šarže** – nový nepovinný sloupec `sarze` v listu `Zaznamy` (text, oříznutý, velkými písmeny, max. 40 znaků).
+  Stávající záznamy mají šarži prázdnou, nic se nepřepisuje.
+- Čtečka: pole **Šarže (nepovinné)** ve formuláři Nové zboží i Upravit (běžné textové pole, ruční zadání). Šarže se
+  ukazuje v řádcích záznamů na lokaci, v nově přidaných a v Blíží se expirace, je-li vyplněná.
+- Nastavení **`sarze_pole`** po podnicích (setup doplní STA = TRUE, DEK = FALSE): při FALSE se pole nezobrazuje, data
+  se nemažou. Nastavitelné ve Správě → Nastavení podniku (zapnuto / vypnuto).
+- Řízení: sloupec **Šarže** v Záznamech (hledání i filtr Se šarží / Bez šarže), v exportu do Excelu a v logu kontrol.
+  Změna šarže se v logu zapíše jako `změna` s poznámkou „šarže X → Y“. `zaznamy.seznam` vrací šarži i pro týdenní
+  report (etapa 5).
+
+### Změněno
+- **Klíč záznamu = podnik + lokace + kód zboží + expirace + šarže** (server `klicZaznamu_`, klient `stejnaSarze`).
+  Stejné zboží a expirace s jinou šarží = další záznam; stejná šarže = potvrzení existujícího. Úprava expirace nebo šarže
+  na klíč, který už na lokaci je, se odmítne (čtečka hláškou, server poznámkou „… už na lokaci je – nezměněna“).
+- `lokace.dokonci` doplní chybějící sloupec `sarze` sám (šarže se neztratí, ani když setup ještě neproběhl).
+
 ## 0.5.0 – 2026-11-26 – Více skladů (etapa 6)
 
 ### Přidáno

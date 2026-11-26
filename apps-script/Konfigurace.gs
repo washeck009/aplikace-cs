@@ -124,8 +124,9 @@ const LISTY = {
   Uzivatele: ['id', 'jmeno', 'role', 'pin_hash', 'pin_salt', 'aktivni', 'chybne_pokusy', 'zamceno_do'],
   Polozky: ['podnik', 'ean', 'cislo_polozky', 'nazev', 'aktivni', 'zdroj', 'k_doplneni'],
   Lokace: ['podnik', 'kod', 'hala', 'rada', 'sloupec', 'nosnik', 'zona', 'aktivni', 'k_overeni'],
+  // sarze = šarže zboží (od 0.5.1, nepovinná; text velkými písmeny) – součást klíče záznamu, jen evidence pro report.
   Zaznamy: ['id', 'podnik', 'lokace', 'ean', 'cislo_polozky', 'expirace', 'expirace_text', 'pocet_ks', 'stav',
-    'zalozil', 'zalozeno', 'overil', 'overeno', 'zmenil', 'zmeneno', 'poznamka', 'foto_url', 'k_doplneni'],
+    'zalozil', 'zalozeno', 'overil', 'overeno', 'zmenil', 'zmeneno', 'poznamka', 'foto_url', 'k_doplneni', 'sarze'],
   // id_davky = dávka ze čtečky / akce Vydáno-Zlikvidováno, ze které řádek vznikl (opakované odeslání nic nezdvojí).
   Kontroly: ['id', 'cas', 'uzivatel', 'podnik', 'lokace', 'id_zaznamu', 'akce', 'pocet_ks', 'poznamka', 'id_ukolu', 'zapocteno',
     'id_davky'],
@@ -152,7 +153,7 @@ const TEXTOVE_SLOUPCE = {
   Uzivatele: ['id', 'jmeno', 'pin_hash', 'pin_salt'],
   Polozky: ['ean', 'cislo_polozky'],
   Lokace: ['kod', 'hala', 'rada', 'sloupec', 'nosnik'],
-  Zaznamy: ['id', 'lokace', 'ean', 'cislo_polozky', 'expirace_text'],
+  Zaznamy: ['id', 'lokace', 'ean', 'cislo_polozky', 'expirace_text', 'sarze'],
   Kontroly: ['id', 'lokace', 'id_zaznamu', 'id_ukolu', 'id_davky'],
   Ukoly: ['id', 'lokace', 'polozka', 'hotove_lokace'],
   Import_stav_lokaci: ['lokace', 'cislo_polozky'],
@@ -187,8 +188,12 @@ const VYCHOZI_NASTAVENI = [
   ['planovac_max_lokaci_ukol', 'Plánovač: max. lokací v jednom úkolu', 20, 20],
   ['planovac_naskladneno_zapnuto', 'Plánovač: pravidlo d) Naskladněno po poslední kontrole (TRUE/FALSE)', true, true],
   ['planovac_naskladneno_dni', 'Plánovač d): jen naskladnění za posledních N dní', 14, 14],
-  ['slozka_fotky_id', 'ID složky na Google Disku pro fotky', '', '']
+  ['slozka_fotky_id', 'ID složky na Google Disku pro fotky', '', ''],
+  ['sarze_pole', 'Pole Šarže na čtečce (TRUE/FALSE) – při FALSE se nezobrazuje, data zůstanou', false, true]
 ];
+
+// Šarže: nepovinný text (oříznutý, velkými písmeny, mezery uvnitř sloučené), nejvýš tolik znaků.
+const MAX_SARZE = 40;
 
 // Nastavení, která se do čtečky neposílají (e-maily, ID složek).
 const NASTAVENI_JEN_SERVER = ['report_prijemci', 'slozka_fotky_id'];

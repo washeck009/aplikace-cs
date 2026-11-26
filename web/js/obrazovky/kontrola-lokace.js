@@ -12,7 +12,7 @@ import { nazevPodniku as nazevPodnikuKodu } from '../podniky.js';
 import { pripravSkener, skryjSkener, zobrazSkener } from '../skener.js';
 import { dialog, esc, hlavicka, napojHlavicku, prejdi, toast } from '../ui.js';
 import { zvolenyPodnik } from '../uloziste.js';
-import { aplikujDavku, noveId } from '../zaznamy.js';
+import { aplikujDavku, normalizujSarzi, noveId, sarzeZapnuta, stejnaSarze } from '../zaznamy.js';
 
 const HASH = '#/expirace/kontrola';
 const NA_LOKACI = 'Na lokaci';
@@ -30,6 +30,11 @@ let cekajiciLokace = null;
 const aktivni = () => location.hash === HASH && koren;
 const nazevPodniku = () => nazevPodnikuKodu(s.podnik);
 const nastaveni = () => s.zaklad?.nastaveni;
+// Šarže (od 0.5.1): pole ve formulářích jen v podniku se zapnutým `sarze_pole`; vyplněná šarže se ukazuje vždy.
+const poleSarze = () => sarzeZapnuta(nastaveni());
+const textSarze = (sarze) => (sarze ? ` · šarže <b>${esc(sarze)}</b>` : '');
+/** Popis expirace (a šarže) pro hlášky: „08/27“ nebo „08/27, šarže L123“. */
+const popisKlice = (expirace, sarze) => (sarze ? `${expirace}, šarže ${sarze}` : expirace);
 
 /** Moje úkoly → Začít/pokračovat: kontrola nabídne zbývající lokace úkolu. */
 export function zacniUkol(ukol) {
@@ -206,6 +211,7 @@ function poUprave(z) {
   const zm = s.rozhodnuti[z.id]?.akce === 'ed' ? s.rozhodnuti[z.id].zmeny : {};
   return {
     expirace: zm.expirace ?? z.expirace,
+    sarze: normalizujSarzi('sarze' in zm ? zm.sarze : z.sarze),
     pocet_ks: 'pocet_ks' in zm ? zm.pocet_ks : z.pocet_ks,
     poznamka: 'poznamka' in zm ? zm.poznamka : z.poznamka,
     stav: zm.stav || NA_LOKACI
@@ -275,7 +281,7 @@ function kartaZaznamu(z) {
     `<button class="${trida}${r?.akce === akce ? ' sel' : ''}" data-akce="${akce}">${text}</button>`;
   return `<div class="rec ${odchazi ? 'k' : pasmo(a.expirace, nastaveni())}" data-id="${esc(z.id)}">
     <div class="nm">${esc(nazevZbozi(z, s.zaklad))}</div>
-    <div class="mt">Exp. <b>${esc(a.expirace || '?')}</b> · ${stitekPasma(a.expirace, nastaveni())} · ${ks}</div>
+    <div class="mt">Exp. <b>${esc(a.expirace || '?')}</b>${textSarze(a.sarze)} · ${stitekPasma(a.expirace, nastaveni())} · ${ks}</div>
     <div class="mt">Ověřeno ${esc(kratkeDatum(z.overeno))}${z.overil ? ` (${esc(z.overil)})` : ''}${z.k_doplneni ? ' · <span class="pill k">k doplnění</span>' : ''}${z.foto_url || r?.foto ? ' · 📷' : ''}</div>
     ${a.poznamka ? `<div class="mt">📝 ${esc(a.poznamka)}</div>` : ''}
     ${r?.akce === 'ed' ? `<div class="mt upraveno">✎ ${odchazi ? esc(a.stav) : 'Upraveno'} – uloží se s dokončením lokace</div>` : ''}
@@ -287,7 +293,7 @@ function kartaNoveho(n) {
   const ks = n.pocet_ks !== null ? ` · ${esc(n.pocet_ks)} ks` : '';
   return `<div class="rec ${pasmo(n.expirace, nastaveni())}">
     <div class="nm">${esc(n.nazev || `Položka ${n.cislo_polozky}`)} <span class="pill g">nové ✓</span></div>
-    <div class="mt">Exp. <b>${esc(n.expirace)}</b> · ${stitekPasma(n.expirace, nastaveni())}${ks}</div>
+    <div class="mt">Exp. <b>${esc(n.expirace)}</b>${textSarze(n.sarze)} · ${stitekPasma(n.expirace, nastaveni())}${ks}</div>
     <div class="mt">Kód ${esc(n.ean)} · č. pol. ${esc(n.cislo_polozky)}${n.k_doplneni ? ' · <span class="pill k">k doplnění</span>' : ''}${n.foto ? ' · 📷' : ''}</div>
     ${n.poznamka ? `<div class="mt">📝 ${esc(n.poznamka)}</div>` : ''}
     <div class="acts"><button data-odebrat="${esc(n.id)}">Odebrat</button></div>
@@ -381,6 +387,7 @@ async function dokonci(typ) {
   for (const n of s.nove) {
     radky.push({
       akce: 'nový', id: n.id, ean: n.ean, cislo_polozky: n.cislo_polozky, expirace: n.expirace,
+      ...(n.sarze ? { sarze: n.sarze } : {}),
       pocet_ks: n.pocet_ks, poznamka: n.poznamka, k_doplneni: n.k_doplneni, ...sFotkou(n.foto, n.ean)
     });
   }
@@ -426,9 +433,12 @@ function otevriNovy(naskenovany) {
   const ean = kanonickyKod(polozka, naskenovany);
   const existujici = s.lokace.zaznamy.filter((z) => klicKodu(z.ean) === klicKodu(ean) && poUprave(z).stav === NA_LOKACI);
   s.formular = {
-    ean, polozka, cislo_polozky: '', expirace: '', pocet_ks: '', poznamka: '', foto: null,
-    // Upozornění, že stejné zboží už tu je (s jinou expirací je to v pořádku – dva záznamy).
-    upozorneni: existujici.length ? `Na lokaci už je evidováno s expirací ${existujici.map((z) => poUprave(z).expirace).join(', ')}.` : ''
+    ean, polozka, cislo_polozky: '', expirace: '', sarze: '', pocet_ks: '', poznamka: '', foto: null,
+    // Upozornění, že stejné zboží už tu je (s jinou expirací nebo šarží je to v pořádku – dva záznamy).
+    upozorneni: existujici.length ? `Na lokaci už je evidováno s expirací ${existujici.map((z) => {
+      const a = poUprave(z);
+      return popisKlice(a.expirace, a.sarze);
+    }).join('; ')}.` : ''
   };
   s.krok = 'novy';
   vykresli();
@@ -471,22 +481,23 @@ function ulozitNovy() {
   if (!cislo) return chybaPole('#fCislo', 'Zadej číslo položky z etikety.');
   if (!overPoleFormulare()) return;
 
-  const stejny = s.lokace.zaznamy.find((z) => klicKodu(z.ean) === klicKodu(f.ean) && poUprave(z).expirace === f.expirace);
+  const stejny = s.lokace.zaznamy.find((z) => klicKodu(z.ean) === klicKodu(f.ean) && poUprave(z).expirace === f.expirace
+    && stejnaSarze(poUprave(z).sarze, f.sarze));
   if (stejny && poUprave(stejny).stav === NA_LOKACI) {
-    // Klíč lokace + čárový kód + expirace už existuje – místo duplicity potvrdit existující záznam.
+    // Klíč lokace + čárový kód + expirace + šarže už existuje – místo duplicity potvrdit existující záznam.
     if (s.rozhodnuti[stejny.id]?.akce !== 'ed') s.rozhodnuti[stejny.id] = { akce: 'ok' };
-    toast(`Tohle zboží s expirací ${f.expirace} už tu evidujeme – označeno ✓ Je tu.`);
+    toast(`Tohle zboží s expirací ${popisKlice(f.expirace, f.sarze)} už tu evidujeme – označeno ✓ Je tu.`);
     return zpetNaLokaci();
   }
-  if (s.nove.some((n) => klicKodu(n.ean) === klicKodu(f.ean) && n.expirace === f.expirace)) {
-    toast('Tohle zboží s touto expirací už jsi přidal.');
+  if (s.nove.some((n) => klicKodu(n.ean) === klicKodu(f.ean) && n.expirace === f.expirace && stejnaSarze(n.sarze, f.sarze))) {
+    toast(f.sarze ? 'Tohle zboží s touto expirací a šarží už jsi přidal.' : 'Tohle zboží s touto expirací už jsi přidal.');
     return zpetNaLokaci();
   }
 
   const nazevPodleCisla = s.zaklad.polozky.find((q) => klicKodu(q.cislo_polozky) === klicKodu(cislo) && q.nazev)?.nazev;
   s.nove.push({
     id: noveId(), ean: f.ean, cislo_polozky: cislo, nazev: f.polozka?.nazev || nazevPodleCisla || '',
-    expirace: f.expirace, pocet_ks: f.pocet_ks === '' ? null : Number(f.pocet_ks), poznamka: f.poznamka.trim(),
+    expirace: f.expirace, sarze: f.sarze, pocet_ks: f.pocet_ks === '' ? null : Number(f.pocet_ks), poznamka: f.poznamka.trim(),
     k_doplneni: !f.polozka || !!f.polozka.k_doplneni, foto: f.foto
   });
   toast('Přidáno a rovnou označeno ✓');
@@ -500,7 +511,8 @@ function otevriUpravu(id) {
   const a = poUprave(z);
   const r = s.rozhodnuti[id];
   s.formular = {
-    id, expirace: a.expirace || '', pocet_ks: a.pocet_ks === null || a.pocet_ks === undefined ? '' : String(a.pocet_ks),
+    id, expirace: a.expirace || '', sarze: a.sarze,
+    pocet_ks: a.pocet_ks === null || a.pocet_ks === undefined ? '' : String(a.pocet_ks),
     poznamka: a.poznamka || '', stav: a.stav, foto: r?.akce === 'ed' ? r.foto || null : null
   };
   s.krok = 'uprava';
@@ -527,18 +539,23 @@ function ulozitUpravu() {
   if (!overPoleFormulare()) return;
   const z = s.lokace.zaznamy.find((x) => x.id === f.id);
 
-  if (f.stav === NA_LOKACI && f.expirace !== z.expirace) {
+  const zmenaSarze = !stejnaSarze(f.sarze, z.sarze);
+  if (f.stav === NA_LOKACI && (f.expirace !== z.expirace || zmenaSarze)) {
+    // Expirace + šarže jsou součást klíče – nový klíč nesmí na lokaci už být.
     const kolize = s.lokace.zaznamy.some((x) => x.id !== z.id && klicKodu(x.ean) === klicKodu(z.ean)
-        && poUprave(x).expirace === f.expirace && poUprave(x).stav === NA_LOKACI && s.rozhodnuti[x.id]?.akce !== 'no')
-      || s.nove.some((n) => klicKodu(n.ean) === klicKodu(z.ean) && n.expirace === f.expirace);
+        && poUprave(x).expirace === f.expirace && stejnaSarze(poUprave(x).sarze, f.sarze)
+        && poUprave(x).stav === NA_LOKACI && s.rozhodnuti[x.id]?.akce !== 'no')
+      || s.nove.some((n) => klicKodu(n.ean) === klicKodu(z.ean) && n.expirace === f.expirace && stejnaSarze(n.sarze, f.sarze));
     if (kolize) {
-      return chybaPole('#fExp', `Tohle zboží s expirací ${f.expirace} už na lokaci je – označ ho ✓ a tento záznam ✗.`);
+      return chybaPole(f.expirace !== z.expirace ? '#fExp' : '#fSarze',
+        `Tohle zboží s expirací ${popisKlice(f.expirace, f.sarze)} už na lokaci je – označ ho ✓ a tento záznam ✗.`);
     }
   }
 
   const ks = f.pocet_ks === '' ? null : Number(f.pocet_ks);
   const zmeny = { stav: f.stav };
   if (f.expirace !== z.expirace) zmeny.expirace = f.expirace;
+  if (zmenaSarze) zmeny.sarze = f.sarze;
   if (ks !== (z.pocet_ks ?? null)) zmeny.pocet_ks = ks;
   if (f.poznamka.trim() !== (z.poznamka || '')) zmeny.poznamka = f.poznamka.trim();
 
@@ -557,6 +574,8 @@ function ulozitUpravu() {
 function poleFormulare(f, { uprava = false, fotoUrl = '' } = {}) {
   return `<div class="field"><label for="fExp">Expirace (měsíc/rok)${uprava ? ' – oprava překlepu' : ''}</label>
       <input id="fExp" class="big" inputmode="numeric" placeholder="MM/RR" maxlength="5" autocomplete="off" value="${esc(f.expirace)}"></div>
+    ${poleSarze() ? `<div class="field"><label for="fSarze">Šarže (nepovinné)</label>
+      <input id="fSarze" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="40" value="${esc(f.sarze)}"></div>` : ''}
     <div class="field"><label for="fKs">Počet kusů${uprava ? '' : ' (nepovinné)'}</label>
       <input id="fKs" inputmode="numeric" autocomplete="off" value="${esc(f.pocet_ks)}"></div>
     <div class="field"><label for="fPozn">Poznámka${uprava ? '' : ' (nepovinné)'}</label>
@@ -609,6 +628,8 @@ function prectiFormular() {
   const f = s.formular;
   const hodnota = (sel) => koren.querySelector(sel)?.value;
   f.expirace = (hodnota('#fExp') ?? f.expirace).trim();
+  // Bez pole (podnik má šarže vypnuté) zůstane šarže záznamu beze změny.
+  f.sarze = normalizujSarzi(hodnota('#fSarze') ?? f.sarze);
   f.pocet_ks = (hodnota('#fKs') ?? f.pocet_ks).trim();
   f.poznamka = hodnota('#fPozn') ?? f.poznamka;
   f.stav = hodnota('#fStav') ?? f.stav;

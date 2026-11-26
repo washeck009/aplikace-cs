@@ -138,10 +138,13 @@ async function uzivatele(obsah, aktualni, znovu) {
   });
 }
 
+// Nastavení ano/ne a jejich hodnota, když v listu chybí (stejně jako na serveru a ve čtečce).
+const ANO_NE = { planovac_naskladneno_zapnuto: true, sarze_pole: false };
+
 /** Políčko nastavení podle klíče: ano/ne, číslo, nebo text. */
 function policko(n) {
-  if (n.klic === 'planovac_naskladneno_zapnuto') {
-    const ano = ['TRUE', 'true', 'ano', '1'].includes(n.hodnota) || n.hodnota === '';
+  if (n.klic in ANO_NE) {
+    const ano = ['TRUE', 'true', 'ano', '1'].includes(n.hodnota) || (n.hodnota === '' && ANO_NE[n.klic]);
     return `<select name="${esc(n.klic)}"><option value="TRUE"${ano ? ' selected' : ''}>zapnuto</option><option value="FALSE"${ano ? '' : ' selected'}>vypnuto</option></select>`;
   }
   const cislo = /^(hranice_|planovac_|cil_)/.test(n.klic);

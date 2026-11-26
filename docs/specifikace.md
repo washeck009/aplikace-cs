@@ -113,9 +113,13 @@ zapnout. Ostatní prefixy se při importu přeskočí, existující se vypnou. *
 **Zaznamy** (aktuální stav; 1 řádek = jedno zboží s jednou expirací na jedné lokaci):
 id, podnik, lokace, ean, cislo_polozky, expirace (datum), expirace_text (MM/RR), pocet_ks (volitelné), stav
 (`Na lokaci` / `Není na lokaci` / `Vydáno` / `Zlikvidováno`), zalozil, zalozeno, overil, overeno, zmenil, zmeneno,
-poznamka, foto_url, k_doplneni.
-**Klíč: podnik + lokace + ean + expirace.** Stejné zboží se dvěma expiracemi na jedné lokaci = dva záznamy.
-Duplicitní založení stejného klíče se nepovolí (aplikace nabídne ✓ u existujícího).
+poznamka, foto_url, k_doplneni, sarze (od 0.5.1).
+**Klíč: podnik + lokace + kód zboží (ean) + expirace + šarže.** Stejné zboží se dvěma expiracemi nebo dvěma šaržemi
+na jedné lokaci = dva záznamy; prázdná šarže je jedna z hodnot (bez šarže = chování do 0.5.0). Duplicitní založení stejného
+klíče se nepovolí (aplikace nabídne ✓ u existujícího) a úprava expirace / šarže na klíč, který na lokaci už je, se odmítne.
+**Šarže** (`sarze`, od 0.5.1): nepovinný text – oříznutý, velkými písmeny, mezery uvnitř sloučené, max. 40 znaků; v listu
+vždy jako text. Aplikace se šarží jinak nepracuje (žádné přelepování ani jiná logika) – jen evidence pro report Stachemě.
+Stávající záznamy mají šarži prázdnou.
 
 **Kontroly** (log, nikdy se nemaže): id, cas, uzivatel, podnik, lokace, id_zaznamu, akce
 (`nový` / `potvrzeno` / `změna` / `není na lokaci` / `bez expiračního zboží` / `vydáno` / `zlikvidováno` / `import uzavřel`),
@@ -130,7 +134,9 @@ splneno, splnil. Úkol je splněný, když jsou zkontrolované všechny jeho lok
 
 **Nastaveni** (klíč–hodnota, řádek = podnik + klíč): hranice_cervena, hranice_zluta, cil_kontrol_tyden (prázdné = bez cíle),
 report_prijemci (e-maily), planovac_dni_bez_kontroly (výchozí 60), planovac_cervene_overit_dni (30),
-planovac_max_lokaci_ukol (20), planovac_naskladneno_zapnuto (TRUE), planovac_naskladneno_dni (14), slozka_fotky_id.
+planovac_max_lokaci_ukol (20), planovac_naskladneno_zapnuto (TRUE), planovac_naskladneno_dni (14), slozka_fotky_id,
+sarze_pole (od 0.5.1; TRUE/FALSE – pole Šarže na čtečce; setup: STA = TRUE, DEK = FALSE; při FALSE se pole nezobrazuje,
+data se nemažou; nastavitelné ve Správě → Nastavení podniku).
 
 **Opravneni**: klic, modul, nazev, skladnik, vedouci, manazer, admin (TRUE/FALSE; řádek = oprávnění, admin vždy TRUE).
 Změna přímo v listu i ve Správě se projeví hned (bez spouštěče `onEdit` nejpozději za 5 minut).
@@ -165,11 +171,13 @@ výsledek. *(Upřesněno vlastníkem 2026-11-01.)*
    - Sken lokace (pole s fokusem, Enter). **Rozlišení skenu: lokace = kód ve formátu lokace** – `H` nebo `P` s číslicí
      a části oddělené pomlčkami (`H2-P-37-1`, `P0-K-45-1`); **všechno ostatní je kód zboží** (EAN, `DEK104710`,
      číslo položky). *(Od verze 0.4.3; dřív EAN = jen číslice.)*
-   - Zobrazí záznamy se stavem `Na lokaci` na této lokaci: název, expirace, pásmo + zbývá dní, ks, kdy a kdo naposledy ověřil, poznámka.
-   - U každého: **✓ Je tu** (ověřeno), **✗ Není tu** (stav `Není na lokaci`), **✎ Upravit** (oprava expirace/ks/poznámky,
+   - Zobrazí záznamy se stavem `Na lokaci` na této lokaci: název, expirace, šarže (je-li vyplněná), pásmo + zbývá dní, ks,
+     kdy a kdo naposledy ověřil, poznámka.
+   - U každého: **✓ Je tu** (ověřeno), **✗ Není tu** (stav `Není na lokaci`), **✎ Upravit** (oprava expirace/šarže/ks/poznámky,
      fotka, případně stav Vydáno/Zlikvidováno).
    - **Přidání zboží**: sken kódu zboží → najde položku v číselníku podniku (čárový kód nebo číslo položky) → expirace MM/RR (číselná klávesnice, automatické lomítko,
-     validace měsíce 1–12) → ks (nepovinné) → poznámka (nepovinné) → fotka (nepovinné) → uložit; nový záznam je rovnou ✓.
+     validace měsíce 1–12) → **šarže (nepovinné; jen v podniku se `sarze_pole` = TRUE, běžné textové pole – ruční zadání)**
+     → ks (nepovinné) → poznámka (nepovinné) → fotka (nepovinné) → uložit; nový záznam je rovnou ✓.
    - **Neznámý kód zboží**: skladník zadá číslo položky ručně; do číselníku se přidá řádek s `k_doplneni = TRUE`, záznam také.
    - **Lokace hotová**: povolit až po rozhodnutí u všech řádků; jinak dialog „Neoznačené řádky: N“ s volbou
      *Zpět* / *Vše ostatní je tu*.
@@ -178,7 +186,8 @@ výsledek. *(Upřesněno vlastníkem 2026-11-01.)*
    - Po dokončení zápis do `Kontroly` + aktualizace `Zaznamy` a úkolů; toast se souhrnem.
 4. **Moje úkoly** – úkoly pro mě a pro „kdokoliv“ ve zvoleném podniku; lokace seřazené podle trasy (hala → řada → sloupec → nosník),
    hotové přeškrtnuté, průběh x z y; tlačítko *Začít/pokračovat* otevře kontrolu s nabídkou zbývajících lokací.
-5. **Blíží se expirace** – záznamy `Na lokaci` seřazené podle zbývajících dní; filtr *Červené + expirované* / *Žluté* / *Vše*;
+5. **Blíží se expirace** – záznamy `Na lokaci` seřazené podle zbývajících dní (se šarží, je-li vyplněná);
+   filtr *Červené + expirované* / *Žluté* / *Vše*;
    akce *Na lokaci* (otevře kontrolu lokace), *Vydáno*, *Zlikvidováno* (smí kdokoliv, zapíše se do logu).
 
 **Počítání kontrol:** 1 kontrola = 1 dokončená lokace (Lokace hotová / Bez expiračního zboží). Tatáž lokace se jednomu
@@ -204,8 +213,9 @@ se po přihlášení nacachují, aby šlo skenovat i při slabém signálu.
 2. **Úkoly**: nový úkol (komu, lokace – jednotlivé, oddělené čárkou nebo rozsah „od–do“ v rámci řady, volitelně položka,
    termín, poznámka), přehled úkolů s průběhem, zrušení úkolu, pravidla plánovače (zobrazení).
    Zadávat a rušit smí, kdo má oprávnění *Zadávání a rušení úkolů* (výchozí manažer); s *Přehledy* úkoly a plnění jen vidí.
-3. **Záznamy**: tabulka s hledáním (lokace, čárový kód, číslo, název), filtry (podnik, pásmo, stav), řazení,
-   **export do Excelu (.xlsx)** s aktuálním filtrem; export logu kontrol za období.
+3. **Záznamy**: tabulka s hledáním (lokace, čárový kód, číslo, název, šarže), filtry (podnik, pásmo, stav, šarže: se / bez),
+   řazení, **export do Excelu (.xlsx)** s aktuálním filtrem (sloupec Šarže); export logu kontrol za období (sloupec Šarže
+   = aktuální šarže záznamu; změna šarže je v logu akce `změna` s poznámkou „šarže X → Y“).
 4. **Správa** (záložky podle oprávnění; **Oprávnění** – matice role × oprávnění se zaškrtávátky – jen admin): uživatelé (přidat jen jméno a roli, role, aktivní, sloupec „PIN nastaven
    ano/ne“, reset PINu = smazání PINu), nastavení po podnicích,
    import číselníku (xlsx/csv: čárový kód, číslo položky, název), import lokací, import stavu lokací, položky k doplnění (doplnit název / spárovat).
@@ -227,7 +237,8 @@ se po přihlášení nacachují, aby šlo skenovat i při slabém signálu.
   změněné po čase exportu („stav ke dni“). Chybějící lokace H/P z exportu se založí. Spočítat „zboží bez kontroly“;
   přepočítat FEFO.
 - **Týdenní report (pondělí 7:00)** pro každý podnik e-mail příjemcům z nastavení: souhrn + příloha xlsx se záznamy
-  v červeném pásmu a expirovanými (lokace, číslo, název, čárový kód, expirace, zbývá dní, ks, naposledy ověřeno).
+  v červeném pásmu a expirovanými (lokace, číslo, název, čárový kód, expirace, **šarže**, zbývá dní, ks, naposledy ověřeno).
+  Šarži pro report vrací už `zaznamy.seznam` (pole `sarze`) – report ji jen převezme do sloupce za expirací.
 
 ## 8. Převod dat z AppSheet
 Jednorázový import z původní Google tabulky (list Záznamy: EAN, Lokace, Expirace MM/RR, Stav položky, Změnil, Datum změny,

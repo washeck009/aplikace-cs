@@ -85,7 +85,7 @@ async function vykresli(koren, relace, zaklad, zprava) {
     const stav = b.dataset.stav;
     const ano = await dialog({
       titulek: `Označit jako ${stav}?`,
-      text: `${nazevZbozi(z, zaklad)} · ${z.lokace} · exp. ${z.expirace}. Záznam zmizí z lokace, zapíše se tvé jméno a čas.`,
+      text: `${nazevZbozi(z, zaklad)} · ${z.lokace} · exp. ${z.expirace}${z.sarze ? ` · šarže ${z.sarze}` : ''}. Záznam zmizí z lokace, zapíše se tvé jméno a čas.`,
       tlacitka: [{ text: 'Zpět', hodnota: false, trida: 'sec' }, { text: stav, hodnota: true, trida: stav === 'Vydáno' ? '' : 'red' }]
     });
     if (!ano) return;
@@ -108,7 +108,7 @@ function karta(z, zaklad, n) {
   const pred = z.overeno ? Math.round((Date.now() - new Date(z.overeno)) / 864e5) : null;
   return `<div class="rec ${pasmo(z.expirace, n)}" data-id="${esc(z.id)}">
     <div class="nm">${esc(nazevZbozi(z, zaklad))}</div>
-    <div class="mt"><b>${esc(z.lokace)}</b> · exp. <b>${esc(z.expirace)}</b> · ${stitekPasma(z.expirace, n)}${ks}</div>
+    <div class="mt"><b>${esc(z.lokace)}</b> · exp. <b>${esc(z.expirace)}</b>${z.sarze ? ` · šarže <b>${esc(z.sarze)}</b>` : ''} · ${stitekPasma(z.expirace, n)}${ks}</div>
     <div class="mt">Ověřeno ${esc(kratkeDatum(z.overeno))}${pred !== null ? ` (před ${pred} dny)` : ''}${z.overil ? ` · ${esc(z.overil)}` : ''}</div>
     <div class="acts">
       ${ma('kontrola') ? `<button data-na-lokaci="${esc(z.lokace)}">➜ Na lokaci</button>` : ''}

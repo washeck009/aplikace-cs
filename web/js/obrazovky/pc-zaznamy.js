@@ -13,12 +13,13 @@ const STRANKA = 300;
 const NAZVY_PASEM = { x: 'Expirováno', r: 'Expiruje brzy', y: 'Pozor', g: 'OK', k: 'Bez expirace' };
 const STAVY = ['Na lokaci', 'Není na lokaci', 'Vydáno', 'Zlikvidováno'];
 const SLOUPCE = [
-  ['lokace', 'Lokace'], ['nazev', 'Zboží'], ['expirace', 'Expirace'], ['zbyva', 'Zbývá dní'], ['pocet_ks', 'Ks'],
-  ['stav', 'Stav'], ['overeno', 'Ověřeno'], ['naskladneno', 'Naskladněno'], ['poznamka', 'Poznámka']
+  ['lokace', 'Lokace'], ['nazev', 'Zboží'], ['expirace', 'Expirace'], ['sarze', 'Šarže'], ['zbyva', 'Zbývá dní'],
+  ['pocet_ks', 'Ks'], ['stav', 'Stav'], ['overeno', 'Ověřeno'], ['naskladneno', 'Naskladněno'], ['poznamka', 'Poznámka']
 ];
+const FILTRY_SARZE = [['', 'Šarže: vše'], ['se', 'Se šarží'], ['bez', 'Bez šarže']];
 
 // Filtry se pamatují při přepínání obrazovek (ne po zavření aplikace).
-const filtr = { hledat: '', pasmo: '', stav: 'Na lokaci', razeni: 'zbyva', sestupne: false, zobrazeno: STRANKA };
+const filtr = { hledat: '', pasmo: '', stav: 'Na lokaci', sarze: '', razeni: 'zbyva', sestupne: false, zobrazeno: STRANKA };
 let vykresleni = 0;
 let data = null;
 
@@ -33,11 +34,12 @@ export async function zobrazPcZaznamy(koren, relace) {
     <h1>Záznamy – ${esc(nazev)}</h1>
     <div class="sub">Zboží s expirací evidované na lokacích. Hledání a filtry se použijí i na export do Excelu.</div>
     <div class="panel filtry-pc">
-      <input id="zHledat" type="search" placeholder="Hledat lokaci, čárový kód, číslo nebo název" value="${esc(filtr.hledat)}">
+      <input id="zHledat" type="search" placeholder="Hledat lokaci, čárový kód, číslo, název nebo šarži" value="${esc(filtr.hledat)}">
       <select id="zPasmo"><option value="">Všechna pásma</option>${Object.entries(NAZVY_PASEM).map(([k, n]) =>
         `<option value="${k}"${filtr.pasmo === k ? ' selected' : ''}>${n}</option>`).join('')}</select>
       <select id="zStav"><option value="">Všechny stavy</option>${STAVY.map((s) =>
         `<option${filtr.stav === s ? ' selected' : ''}>${s}</option>`).join('')}</select>
+      <select id="zSarze">${FILTRY_SARZE.map(([k, n]) => `<option value="${k}"${filtr.sarze === k ? ' selected' : ''}>${n}</option>`).join('')}</select>
       <button class="btn" data-export disabled>⬇ Excel</button>
     </div>
     <div id="zObsah"><p class="hint">Načítám záznamy…</p></div>
@@ -61,7 +63,8 @@ export async function zobrazPcZaznamy(koren, relace) {
   data.zaznamy.forEach((z) => {
     z.zbyva = zbyvaDni(z.expirace);
     z.pasmo = z.stav === 'Na lokaci' ? pasmo(z.expirace, data.nastaveni) : 'k';
-    z._hledat = [z.lokace, z.ean, z.cislo_polozky, z.nazev].join(' ').toLowerCase();
+    z.sarze = z.sarze || ''; // server do 0.5.0 šarži neposílá
+    z._hledat = [z.lokace, z.ean, z.cislo_polozky, z.nazev, z.sarze].join(' ').toLowerCase();
   });
 
   const prekresli = () => vypisTabulku(koren);
@@ -69,6 +72,7 @@ export async function zobrazPcZaznamy(koren, relace) {
     filtr.hledat = koren.querySelector('#zHledat').value;
     filtr.pasmo = koren.querySelector('#zPasmo').value;
     filtr.stav = koren.querySelector('#zStav').value;
+    filtr.sarze = koren.querySelector('#zSarze').value;
     filtr.zobrazeno = STRANKA;
     prekresli();
   };
@@ -79,6 +83,7 @@ export async function zobrazPcZaznamy(koren, relace) {
   });
   koren.querySelector('#zPasmo').addEventListener('change', zmena);
   koren.querySelector('#zStav').addEventListener('change', zmena);
+  koren.querySelector('#zSarze').addEventListener('change', zmena);
   const tlacitko = koren.querySelector('[data-export]');
   tlacitko.disabled = false;
   tlacitko.addEventListener('click', () => exportuj(tlacitko, nazev));
@@ -89,6 +94,7 @@ function vyfiltrovane() {
   const hledat = filtr.hledat.trim().toLowerCase().split(/\s+/).filter(String);
   const radky = data.zaznamy.filter((z) => (!filtr.stav || z.stav === filtr.stav)
     && (!filtr.pasmo || z.pasmo === filtr.pasmo)
+    && (!filtr.sarze || (filtr.sarze === 'se' ? !!z.sarze : !z.sarze))
     && hledat.every((h) => z._hledat.includes(h)));
   const k = filtr.razeni;
   const smer = filtr.sestupne ? -1 : 1;
@@ -136,6 +142,7 @@ function radek(z) {
     <td class="sirsi">${esc(z.nazev || 'Položka ' + z.cislo_polozky)}${z.k_doplneni ? ' <span class="pill k">k doplnění</span>' : ''}
       <div class="hint">kód ${esc(z.ean)} · č. ${esc(z.cislo_polozky)}</div></td>
     <td>${esc(z.expirace)}</td>
+    <td>${esc(z.sarze)}</td>
     <td class="num">${z.zbyva ?? '–'}${z.stav === 'Na lokaci' && z.pasmo !== 'k' ? ` <span class="pill ${z.pasmo}">${NAZVY_PASEM[z.pasmo]}</span>` : ''}</td>
     <td class="num">${z.pocet_ks ?? ''}</td>
     <td>${esc(z.stav)}${z.zmenil && z.stav !== 'Na lokaci' ? `<div class="hint">${esc(z.zmenil)} · ${datumCas(z.zmeneno, true)}</div>` : ''}</td>
@@ -155,10 +162,11 @@ async function exportuj(tlacitko, podnik) {
   try {
     await stahniXlsx(nazevSouboru('zaznamy', podnik), [{
       nazev: 'Záznamy',
-      hlavicka: ['Lokace', 'Číslo položky', 'Název', 'Čárový kód', 'Expirace', 'Zbývá dní', 'Pásmo', 'Ks', 'Stav', 'Ověřil', 'Ověřeno',
-        'Změnil', 'Změněno', 'Založil', 'Založeno', 'Naskladněno', 'Poznámka', 'Fotka', 'K doplnění'],
-      sirky: [14, 14, 36, 15, 9, 9, 13, 6, 14, 16, 16, 16, 16, 16, 16, 16, 30, 20, 10],
-      radky: radky.map((z) => [z.lokace, z.cislo_polozky, z.nazev, z.ean, z.expirace, z.zbyva, z.stav === 'Na lokaci' ? NAZVY_PASEM[z.pasmo] : '',
+      hlavicka: ['Lokace', 'Číslo položky', 'Název', 'Čárový kód', 'Expirace', 'Šarže', 'Zbývá dní', 'Pásmo', 'Ks', 'Stav', 'Ověřil',
+        'Ověřeno', 'Změnil', 'Změněno', 'Založil', 'Založeno', 'Naskladněno', 'Poznámka', 'Fotka', 'K doplnění'],
+      sirky: [14, 14, 36, 15, 9, 14, 9, 13, 6, 14, 16, 16, 16, 16, 16, 16, 16, 30, 20, 10],
+      radky: radky.map((z) => [z.lokace, z.cislo_polozky, z.nazev, z.ean, z.expirace, z.sarze, z.zbyva,
+        z.stav === 'Na lokaci' ? NAZVY_PASEM[z.pasmo] : '',
         z.pocet_ks, z.stav, z.overil, datum(z.overeno), z.zmenil, datum(z.zmeneno), z.zalozil, datum(z.zalozeno), datum(z.naskladneno),
         z.poznamka, z.foto_url, z.k_doplneni ? 'ano' : ''])
     }]);
@@ -181,10 +189,11 @@ async function stahniLog(tlacitko, podnik, nazev, od, doDne) {
     }
     await stahniXlsx(`log-kontrol-${nazev.replace(/\s+/g, '-')}-${od}-${doDne}.xlsx`, [{
       nazev: 'Log kontrol',
-      hlavicka: ['Čas', 'Kdo', 'Lokace', 'Akce', 'Číslo položky', 'Název', 'Čárový kód', 'Expirace', 'Ks', 'Poznámka', 'Započteno', 'Úkol'],
-      sirky: [17, 16, 14, 18, 14, 36, 15, 9, 6, 40, 10, 14],
+      hlavicka: ['Čas', 'Kdo', 'Lokace', 'Akce', 'Číslo položky', 'Název', 'Čárový kód', 'Expirace', 'Šarže', 'Ks', 'Poznámka',
+        'Započteno', 'Úkol'],
+      sirky: [17, 16, 14, 18, 14, 36, 15, 9, 14, 6, 40, 10, 14],
       radky: log.radky.map((r) => [new Date(r.cas), r.uzivatel, r.lokace, r.akce, r.cislo_polozky, r.nazev, r.ean, r.expirace,
-        r.pocet_ks, r.poznamka, r.zapocteno ? 'ano' : '', r.id_ukolu])
+        r.sarze || '', r.pocet_ks, r.poznamka, r.zapocteno ? 'ano' : '', r.id_ukolu])
     }]);
     toast(`Log stažen (${cislo(log.radky.length)} řádků).`);
   } catch (e) {

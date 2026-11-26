@@ -7,7 +7,7 @@
 // Nastavení, která musí být celé nezáporné číslo (prázdné = výchozí / bez cíle).
 const NASTAVENI_CISLA = ['hranice_cervena', 'hranice_zluta', 'cil_kontrol_tyden', 'planovac_dni_bez_kontroly',
   'planovac_cervene_overit_dni', 'planovac_max_lokaci_ukol', 'planovac_naskladneno_dni'];
-const NASTAVENI_ANO_NE = ['planovac_naskladneno_zapnuto'];
+const NASTAVENI_ANO_NE = ['planovac_naskladneno_zapnuto', 'sarze_pole'];
 
 /* ---------- Uživatelé (oprávnění sprava_uzivatelu) ---------- */
 // PIN si každý nastavuje sám (při prvním přihlášení, po resetu, v Můj účet) – správa PIN nikdy nevidí ani nezadává.

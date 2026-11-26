@@ -6,7 +6,8 @@ a vlastní Apps Script (data skladů jsou úplně oddělená). Sklad CS2 hlídá
 sklady jen Stavebniny DEK. Podrobné zadání: [docs/specifikace.md](docs/specifikace.md),
 vzhled: [docs/maketa.html](docs/maketa.html), změny: [docs/CHANGELOG.md](docs/CHANGELOG.md).
 
-**Rychlé odkazy:** [Přechod CS2 na 0.5.0](#přechod-na-verzi-050-více-skladů-pro-už-nasazenou-verzi-045) ·
+**Rychlé odkazy:** [Přechod na 0.5.1 (šarže)](#přechod-na-verzi-051-šarže-pro-už-nasazenou-verzi-050) ·
+[Přechod CS2 na 0.5.0](#přechod-na-verzi-050-více-skladů-pro-už-nasazenou-verzi-045) ·
 [Nasazení backendu (GitHub Actions)](#nasazení-backendu-do-skladů-github-actions--clasp) ·
 [Nový sklad](#nový-sklad--checklist)
 
@@ -109,6 +110,14 @@ vzhled: [docs/maketa.html](docs/maketa.html), změny: [docs/CHANGELOG.md](docs/C
   z rozcestníku, řízení i matice oprávnění a server jeho akce odmítne. Oba listy mění **jen vlastník v tabulce**.
 - Čtečky CS2 po aktualizaci fungují bez nového výběru skladu (stará data v zařízení se přiřadí skladu `cs2`).
 - Backend do všech skladů nahraje workflow **Nasadit backend** (GitHub Actions + clasp) – URL se nemění.
+
+**Verze 0.5.1 – šarže**
+- Nepovinná **šarže** u záznamu (sloupec `sarze` v `Zaznamy`) – součást klíče záznamu: stejné zboží se stejnou expirací
+  a jinou šarží jsou dva záznamy. Pole *Šarže (nepovinné)* ve formuláři Nové zboží a Upravit na čtečce, šarže v řádcích
+  na lokaci a v Blíží se expirace.
+- Zapíná se po podnicích nastavením `sarze_pole` (Stachema zapnuto, DEK vypnuto) – *Správa → Nastavení podniku*.
+- Řízení: sloupec Šarže v Záznamech (hledání, filtr), v exportu i v logu kontrol („šarže X → Y“). Jen evidence pro report
+  Stachemě – jinak s šarží aplikace nic nedělá.
 
 ## Struktura repa
 
@@ -235,6 +244,21 @@ URL do veřejného repa patří – bez platného PINu se přes ni nic nedostane
 4. Přihlas se: vyber jméno, zadej PIN. Čtečka si pamatuje posledního uživatele.
 
 Nová verze webu se na čtečku dostane sama: při spuštění se na pozadí stáhne a projeví se při dalším otevření aplikace.
+
+---
+
+## Přechod na verzi 0.5.1 (šarže, pro už nasazenou verzi 0.5.0)
+
+1. **Backend** do všech skladů: **Actions → Nasadit backend**, sklad `vse` (nejdřív *Zkouška*, pak ostře). Ručně
+   ([záloha](#ruční-nasazení-záloha)) se změnily jen [`Konfigurace.gs`](apps-script/Konfigurace.gs),
+   [`Kontrola.gs`](apps-script/Kontrola.gs), [`Prehled.gs`](apps-script/Prehled.gs) a [`Sprava.gs`](apps-script/Sprava.gs)
+   + *Nová verze* nasazení.
+2. **Setup v každém skladu:** tabulka → F5 → **Aplikace CS → Založit / doplnit listy (setup)**. Do `Zaznamy` přidá sloupec
+   `sarze` (text) a do `Nastaveni` klíč `sarze_pole` (STA = `TRUE`, DEK = `FALSE`). Stávající data se nemění.
+   (Sloupec by se při první dávce doplnil i sám, ale nastavení `sarze_pole` jen setupem – bez něj pole na čtečce není.)
+3. Web (verze **0.5.1**) se nasadí sám po pushi do `main`; na čtečkách dvakrát zavřít a otevřít.
+4. Zkus: Stachema → Kontrola lokace → naskenuj zboží → ve formuláři je *Šarže (nepovinné)*; u DEK pole není.
+   Pole zapneš / vypneš v *Správa → Nastavení podniku → Pole Šarže na čtečce*.
 
 ---
 

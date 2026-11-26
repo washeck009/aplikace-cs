@@ -234,7 +234,8 @@ function akceZaznamySeznam_(data) {
     zaznamy: nactiList_('Zaznamy').radky.filter(function (z) { return text_(z.podnik) === podnik; }).map(function (z) {
       return {
         id: text_(z.id), lokace: text_(z.lokace), ean: text_(z.ean), cislo_polozky: text_(z.cislo_polozky), nazev: nazev(z),
-        expirace: textExpirace_(z), pocet_ks: z.pocet_ks === '' || z.pocet_ks === null ? null : Number(z.pocet_ks),
+        expirace: textExpirace_(z), sarze: normalizujSarzi_(z.sarze),
+        pocet_ks: z.pocet_ks === '' || z.pocet_ks === null ? null : Number(z.pocet_ks),
         stav: text_(z.stav) || STAV.NA_LOKACI, zalozil: text_(z.zalozil), zalozeno: iso(z.zalozeno), overil: text_(z.overil),
         overeno: iso(z.overeno), zmenil: text_(z.zmenil), zmeneno: iso(z.zmeneno), poznamka: text_(z.poznamka),
         foto_url: text_(z.foto_url), k_doplneni: jeAno_(z.k_doplneni),
@@ -268,7 +269,9 @@ function akceKontrolyLog_(data) {
     return {
       cas: k.cas.toISOString(), uzivatel: text_(k.uzivatel), lokace: text_(k.lokace), akce: text_(k.akce),
       ean: z ? text_(z.ean) : '', cislo_polozky: z ? text_(z.cislo_polozky) : '', nazev: z ? nazev(z) : '',
-      expirace: z ? textExpirace_(z) : '', pocet_ks: k.pocet_ks === '' ? null : k.pocet_ks, poznamka: text_(k.poznamka),
+      // Šarže a expirace jsou aktuální hodnoty záznamu; změnu šarže zachytí poznámka („šarže X → Y“).
+      expirace: z ? textExpirace_(z) : '', sarze: z ? normalizujSarzi_(z.sarze) : '',
+      pocet_ks: k.pocet_ks === '' ? null : k.pocet_ks, poznamka: text_(k.poznamka),
       zapocteno: jeAno_(k.zapocteno), id_ukolu: text_(k.id_ukolu)
     };
   });

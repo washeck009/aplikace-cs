@@ -128,8 +128,17 @@ function jeNaLokaci_(zaznam) {
   return !s || s === STAV.NA_LOKACI;
 }
 
-function klicZaznamu_(lokace, ean, expiraceText) {
-  return normalizujKod_(lokace) + '|' + klicKodu_(ean) + '|' + expiraceText;
+/** Šarže jako text: oříznutá, velkými písmeny, mezery uvnitř sloučené (prázdná = bez šarže). */
+function normalizujSarzi_(hodnota) {
+  return text_(hodnota).replace(/\s+/g, ' ').toUpperCase().slice(0, MAX_SARZE);
+}
+
+/**
+ * Klíč záznamu: lokace + kód zboží + expirace + šarže (podnik se filtruje zvlášť). Prázdná šarže = stejné chování
+ * jako před 0.5.1 – stávající záznamy bez šarže mají klíč beze změny.
+ */
+function klicZaznamu_(lokace, ean, expiraceText, sarze) {
+  return normalizujKod_(lokace) + '|' + klicKodu_(ean) + '|' + expiraceText + '|' + normalizujSarzi_(sarze);
 }
 
 /** Počet kusů: celé nezáporné číslo, jinak prázdné. */
@@ -158,6 +167,7 @@ function zaznamProKlienta_(r) {
     ean: text_(r.ean),
     cislo_polozky: text_(r.cislo_polozky),
     expirace: textExpirace_(r),
+    sarze: normalizujSarzi_(r.sarze),
     pocet_ks: r.pocet_ks === '' || r.pocet_ks === null ? null : Number(r.pocet_ks),
     overil: text_(r.overil),
     overeno: r.overeno instanceof Date ? r.overeno.toISOString() : null,
@@ -252,6 +262,7 @@ function akceLokaceDokonci_(data, uzivatel) {
 
   return sZamkem_(function () {
     zajistiSloupce_('Kontroly');
+    zajistiSloupce_('Zaznamy'); // sloupec sarze (0.5.1) i bez spuštění setupu – jinak by se šarže nezapsala
     const zpracovana = zpracovanaDavka_(idDavky, function (radkyKontrol) {
       return vysledekDavkyZRadku_(radkyKontrol, podnik, uzivatel.jmeno);
     });
@@ -335,7 +346,7 @@ function zpracujDavku_(podnik, kod, typ, radky, cas, jmeno, ted, idDavky) {
     vsechnaId[text_(r.id)] = true;
     if (text_(r.podnik) !== podnik) return;
     podleId[text_(r.id)] = r;
-    const k = klicZaznamu_(r.lokace, r.ean, textExpirace_(r));
+    const k = klicZaznamu_(r.lokace, r.ean, textExpirace_(r), r.sarze);
     if (!podleKlice[k] || jeNaLokaci_(r)) podleKlice[k] = r;
   });
 
@@ -365,23 +376,37 @@ function zpracujDavku_(podnik, kod, typ, radky, cas, jmeno, ted, idDavky) {
 
   const upravZaznam = function (r, radek) {
     const poznamky = [];
+    // Expirace a šarže tvoří klíč záznamu – mění se spolu a jen když nový klíč na lokaci ještě není.
+    const puvodniExp = textExpirace_(r);
+    const puvodniSarze = normalizujSarzi_(r.sarze);
+    let novaExp = null;
     if (radek.expirace !== undefined && radek.expirace !== null && radek.expirace !== '') {
       const exp = parsujExpiraci_(radek.expirace);
-      const puvodni = textExpirace_(r);
-      if (!exp) {
-        poznamky.push('neplatná expirace ' + text_(radek.expirace) + ' – nezměněna');
-      } else if (exp.text !== puvodni) {
-        const novyKlic = klicZaznamu_(kod, r.ean, exp.text);
-        const jiny = podleKlice[novyKlic];
-        if (jiny && jiny !== r && jeNaLokaci_(jiny)) {
-          poznamky.push('expirace ' + exp.text + ' už na lokaci je – nezměněna');
-        } else {
-          const staryKlic = klicZaznamu_(kod, r.ean, puvodni);
-          if (podleKlice[staryKlic] === r) delete podleKlice[staryKlic];
-          podleKlice[novyKlic] = r;
-          r.expirace = exp.datum;
-          r.expirace_text = exp.text;
-          poznamky.push('expirace ' + puvodni + ' → ' + exp.text);
+      if (!exp) poznamky.push('neplatná expirace ' + text_(radek.expirace) + ' – nezměněna');
+      else if (exp.text !== puvodniExp) novaExp = exp;
+    }
+    // Čtečka posílá šarži jen, když ji uživatel změnil (prázdná = šarži smazat).
+    const sarze = radek.sarze !== undefined && radek.sarze !== null ? normalizujSarzi_(radek.sarze) : puvodniSarze;
+    const novaSarze = sarze !== puvodniSarze;
+    if (novaExp || novaSarze) {
+      const cilExp = novaExp ? novaExp.text : puvodniExp;
+      const novyKlic = klicZaznamu_(kod, r.ean, cilExp, sarze);
+      const jiny = podleKlice[novyKlic];
+      if (jiny && jiny !== r && jeNaLokaci_(jiny)) {
+        poznamky.push([novaExp ? 'expirace ' + cilExp : '', novaSarze ? 'šarže ' + (sarze || '(bez šarže)') : '']
+          .filter(String).join(' a ') + ' už na lokaci je – nezměněna');
+      } else {
+        const staryKlic = klicZaznamu_(kod, r.ean, puvodniExp, puvodniSarze);
+        if (podleKlice[staryKlic] === r) delete podleKlice[staryKlic];
+        podleKlice[novyKlic] = r;
+        if (novaExp) {
+          r.expirace = novaExp.datum;
+          r.expirace_text = novaExp.text;
+          poznamky.push('expirace ' + puvodniExp + ' → ' + novaExp.text);
+        }
+        if (novaSarze) {
+          r.sarze = sarze;
+          poznamky.push('šarže ' + (puvodniSarze || '–') + ' → ' + (sarze || '–'));
         }
       }
     }
@@ -425,8 +450,10 @@ function zpracujDavku_(podnik, kod, typ, radky, cas, jmeno, ted, idDavky) {
     const poznamka = text_(radek.poznamka).slice(0, 500);
     const foto = text_(radek.foto_url);
 
-    // Klíč podnik + lokace + EAN + expirace je jedinečný – existující záznam se potvrdí, případně vrátí na lokaci.
-    const existujici = podleKlice[klicZaznamu_(kod, ean, exp.text)];
+    const sarze = normalizujSarzi_(radek.sarze);
+    // Klíč podnik + lokace + kód zboží + expirace + šarže je jedinečný – existující záznam se potvrdí, případně vrátí
+    // na lokaci.
+    const existujici = podleKlice[klicZaznamu_(kod, ean, exp.text, sarze)];
     if (existujici) {
       const bylNaLokaci = jeNaLokaci_(existujici);
       if (!bylNaLokaci || ks !== '' || poznamka || foto) zmenil(existujici);
@@ -462,11 +489,11 @@ function zpracujDavku_(podnik, kod, typ, radky, cas, jmeno, ted, idDavky) {
       id: id, podnik: podnik, lokace: kodLokace, ean: ean, cislo_polozky: cislo,
       expirace: exp.datum, expirace_text: exp.text, pocet_ks: ks, stav: STAV.NA_LOKACI,
       zalozil: jmeno, zalozeno: cas, overil: jmeno, overeno: cas, zmenil: '', zmeneno: '',
-      poznamka: poznamka, foto_url: foto, k_doplneni: jeAno_(polozka.k_doplneni)
+      poznamka: poznamka, foto_url: foto, k_doplneni: jeAno_(polozka.k_doplneni), sarze: sarze
     };
     noveZaznamy.push(r);
     podleId[id] = r;
-    podleKlice[klicZaznamu_(kod, ean, exp.text)] = r;
+    podleKlice[klicZaznamu_(kod, ean, exp.text, sarze)] = r;
     zaloguj('nový', r, poznamka ? 'pozn.: ' + poznamka : '');
     souhrn.novy++;
   };

@@ -78,6 +78,12 @@ administrátor (vlastník projektu). Skladníci **nemají žádné firemní ani 
    Cache Apps Scriptu pojme max. 100 kB na klíč (větší hodnoty komprimuj).
 7. Import má vždy **náhled** (nic nezapíše) a teprve pak potvrzení; uzavření zboží importem (`import uzavřel`)
    nesmí zavřít záznam založený / ověřený / změněný po „stavu ke dni“.
+8. **Klíč záznamu (od 0.5.1) = podnik + lokace + kód zboží + expirace + šarže** – `klicZaznamu_(lokace, ean, expirace,
+   sarze)` na serveru, v klientu porovnání přes `klicKodu` + expirace + `stejnaSarze` (`web/js/zaznamy.js`). Prázdná šarže
+   = chování do 0.5.0. Šarži vždy normalizuj (`normalizujSarzi_` / `normalizujSarzi`: oříznout, velká písmena, max. 40)
+   a drž jako text (`TEXTOVE_SLOUPCE`). Kontrola duplicit (nové zboží) i kolizí (úprava expirace / šarže) musí brát
+   všechny části klíče. **Šarže je jen evidence** (report Stachemě) – žádná další logika; pole na čtečce podle
+   `sarze_pole` v `Nastaveni` (běžné textové pole, ruční zadání – pravidla skenování níže platí).
 
 ## Více skladů (závazné – rozhodnutí vlastníka z etapy 6, verze 0.5.0)
 1. **Data skladů jsou úplně oddělená** – žádný sklad nevidí data jiného. Klient ukládá vše **po skladech**: localStorage
