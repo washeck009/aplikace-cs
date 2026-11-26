@@ -1,8 +1,14 @@
 # Aplikace CS
 
-Webová aplikace (PWA) pro centrální sklad. Hlavní aplikace je rozcestník modulů, prvním modulem je
-**Kontrola expirací** pro podniky Stavebniny DEK a Stachema. Podrobné zadání: [docs/specifikace.md](docs/specifikace.md),
+Webová aplikace (PWA) pro sklady firmy. Hlavní aplikace je rozcestník modulů, prvním modulem je
+**Kontrola expirací**. Od verze 0.5.0 slouží **více skladům**: jeden frontend, každý sklad má vlastní Google tabulku
+a vlastní Apps Script (data skladů jsou úplně oddělená). Sklad CS2 hlídá podniky Stavebniny DEK a Stachema, ostatní
+sklady jen Stavebniny DEK. Podrobné zadání: [docs/specifikace.md](docs/specifikace.md),
 vzhled: [docs/maketa.html](docs/maketa.html), změny: [docs/CHANGELOG.md](docs/CHANGELOG.md).
+
+**Rychlé odkazy:** [Přechod CS2 na 0.5.0](#přechod-na-verzi-050-více-skladů-pro-už-nasazenou-verzi-045) ·
+[Nasazení backendu (GitHub Actions)](#nasazení-backendu-do-skladů-github-actions--clasp) ·
+[Nový sklad](#nový-sklad--checklist)
 
 ## Co je hotové
 
@@ -89,6 +95,21 @@ vzhled: [docs/maketa.html](docs/maketa.html), změny: [docs/CHANGELOG.md](docs/C
 - Sloupec `ean` je v aplikaci „Čárový kód“ – text velkými písmeny bez mezer, bez kontroly „jen číslice“. Import
   číselníku: prázdný čárový kód = číslo položky; kód ve tvaru lokace nebo s nepovolenými znaky je chyba.
 
+**Verze 0.5.0 – více skladů (etapa 6)**
+- `web/config.js` má seznam `SKLADY` (kód, název, adresa API). Sklad se zvolí odkazem `…/aplikace-cs/?sklad=<kód>`,
+  nebo při prvním spuštění obrazovkou *Ve kterém skladu pracuješ?* (jen když je skladů víc). Volba se pamatuje v zařízení;
+  název skladu je v hlavičce přihlášení a rozcestníku.
+- Vše, co si zařízení ukládá, je **po skladech**: přihlášení, poslední jméno, seznam uživatelů, data podniků (IndexedDB)
+  i offline fronta – každá položka fronty nese kód skladu a odejde vždy na API svého skladu.
+- **Změnit sklad** (na přihlašovací obrazovce, jen když je skladů víc) = odhlášení a smazání dat starého skladu ze zařízení.
+  Dokud jsou ve frontě neodeslané změny aktuálního skladu, změna nejde („Nejdřív se připoj k síti a počkej, až se fronta
+  odešle“); výjimka jen přes dvojí potvrzení *Zahodit neodeslané a změnit sklad* – zapíše se do diagnostiky.
+- **Podniky** skladu jsou v listu `Podniky` (kód, název, barva, barva písma, pořadí, aktivní); sklad s jedním podnikem nemá
+  přepínač podniků. **Moduly** skladu v listu `Moduly` (menu *Aplikace CS → Moduly skladu*) – vypnutý modul zmizí
+  z rozcestníku, řízení i matice oprávnění a server jeho akce odmítne. Oba listy mění **jen vlastník v tabulce**.
+- Čtečky CS2 po aktualizaci fungují bez nového výběru skladu (stará data v zařízení se přiřadí skladu `cs2`).
+- Backend do všech skladů nahraje workflow **Nasadit backend** (GitHub Actions + clasp) – URL se nemění.
+
 ## Struktura repa
 
 | Složka | Obsah |
@@ -96,13 +117,15 @@ vzhled: [docs/maketa.html](docs/maketa.html), změny: [docs/CHANGELOG.md](docs/C
 | `web/` | Frontend – statická PWA (HTML, CSS, JavaScript), nasazuje se na GitHub Pages |
 | `apps-script/` | Backend – Google Apps Script navázaný na Google tabulku (JSON API) |
 | `.github/workflows/pages.yml` | Automatické nasazení složky `web/` na GitHub Pages |
+| `.github/workflows/nasadit-backend.yml`, `.github/scripts/nasadit-backend.sh` | Ruční nasazení `apps-script/` do Apps Scriptů skladů (clasp) |
 | `docs/` | Specifikace, maketa, prompty, changelog (na web se nepublikuje) |
 
 ---
 
 ## Nasazení krok za krokem
 
-Celé nastavení se dělá jednou. Potřebuješ osobní Google účet (Gmail) a přístup k tomuto repu na GitHubu.
+Celé nastavení se dělá jednou pro první sklad (CS2). Další sklad: [Nový sklad – checklist](#nový-sklad--checklist).
+Potřebuješ Google účet aplikace (Gmail – všechny sklady běží pod ním) a přístup k tomuto repu na GitHubu.
 
 ### 1. Založ Google tabulku
 
@@ -121,8 +144,8 @@ Celé nastavení se dělá jednou. Potřebuješ osobní Google účet (Gmail) a 
 4. Zpět v **Editoru** (ikona `< >`) otevři `appsscript.json`, smaž obsah a vlož obsah souboru
    [`apps-script/appsscript.json`](apps-script/appsscript.json).
 5. Pro každý soubor `.gs` ze složky [`apps-script/`](apps-script/) – `Api.gs`, `Auth.gs`, `Fotky.gs`, `Import.gs`,
-   `Konfigurace.gs`, `Kontrola.gs`, `Listy.gs`, `Opravneni.gs`, `Planovac.gs`, `Prehled.gs`, `Setup.gs`, `Sprava.gs`,
-   `Ukoly.gs`:
+   `Konfigurace.gs`, `Kontrola.gs`, `Listy.gs`, `Opravneni.gs`, `Planovac.gs`, `Prehled.gs`, `Setup.gs`, `Sklad.gs`,
+   `Sprava.gs`, `Ukoly.gs` (14 souborů):
    - klikni na **+** vedle *Soubory* → **Skript**, zadej název bez `.gs` (např. `Api`),
    - smaž předvyplněný obsah a vlož celý obsah souboru z repa.
 6. Výchozí soubor `Kód.gs` smaž (tři tečky vedle názvu → *Smazat*).
@@ -140,8 +163,10 @@ Celé nastavení se dělá jednou. Potřebuješ osobní Google účet (Gmail) a 
    PIN si nastavíš sám hned při prvním přihlášení v aplikaci (vybereš své jméno → *Nastav si PIN*);
    uloží se jen jako hash, nikde jinde se neobjeví.
 5. Zkontroluj, že vznikly listy `Uzivatele`, `Polozky`, `Lokace`, `Zaznamy`, `Kontroly`, `Ukoly`, `Nastaveni`,
-   `Opravneni`, `Log_spravy`, `Import_stav_lokaci` a `Log_chyb`, a že v `Nastaveni` jsou hodnoty pro `DEK` i `STA`
-   a v `Opravneni` matice oprávnění s výchozími hodnotami.
+   `Podniky`, `Moduly`, `Opravneni`, `Log_spravy`, `Import_stav_lokaci` a `Log_chyb`, že v `Podniky` jsou podniky
+   skladu (nová tabulka jen `DEK`; tabulka CS2 z doby před 0.5.0 `DEK` + `STA`), v `Nastaveni` hodnoty pro každý podnik,
+   v `Moduly` řádek `expirace` = `TRUE` a v `Opravneni` matice oprávnění s výchozími hodnotami.
+   Další podnik (CS2 má Stachemu): přidej řádek do `Podniky` a spusť setup znovu – doplní jeho nastavení.
 
 Setup můžeš spouštět opakovaně – doplní jen to, co chybí, nic nepřepíše.
 
@@ -174,19 +199,24 @@ Deaktivace uživatele: *Správa* → zrušit *Aktivní* (nebo v listu `Uzivatele
 4. **Nasadit** → zkopíruj **URL webové aplikace** (končí na `/exec`).
 5. Kontrola: otevři URL v prohlížeči – musí se ukázat text *Aplikace CS – API běží*.
 
-**Po každé změně kódu Apps Scriptu** (další etapy): **Nasadit → Spravovat nasazení** → tužka →
-*Verze: Nová verze* → **Nasadit**. URL zůstane stejná. (Nové nasazení by vytvořilo novou URL.)
+**Po každé změně kódu Apps Scriptu** (další etapy): workflow
+[Nasadit backend](#nasazení-backendu-do-skladů-github-actions--clasp), nebo ručně **Nasadit → Spravovat nasazení** →
+tužka → *Verze: Nová verze* → **Nasadit**. URL zůstane stejná. (Nové nasazení by vytvořilo novou URL.)
 
 ### 5. Vlož URL do aplikace
 
 1. Na GitHubu otevři soubor [`web/config.js`](web/config.js) → tužka (Edit).
-2. Mezi uvozovky vlož URL z kroku 4:
+2. Do seznamu `SKLADY` doplň sklad – kód (malými písmeny, bude v odkazu `?sklad=`), krátký název (vejde se do hlavičky
+   čtečky) a URL z kroku 4:
    ```js
-   export const API_URL = 'https://script.google.com/macros/s/…/exec';
+   export const SKLADY = [
+     { kod: 'cs2', nazev: 'CS2', api: 'https://script.google.com/macros/s/…/exec' }
+   ];
    ```
 3. **Commit changes** přímo do větve `main`.
 
-URL do veřejného repa patří – bez platného PINu se přes ni nic nedostane.
+URL do veřejného repa patří – bez platného PINu se přes ni nic nedostane. ID skriptu a přihlášení clasp do repa nepatří
+(jsou v GitHub Secrets).
 
 ### 6. Zapni GitHub Pages
 
@@ -198,12 +228,194 @@ URL do veřejného repa patří – bez platného PINu se přes ni nic nedostane
 
 ### 7. Nainstaluj aplikaci na čtečku
 
-1. Na čtečce otevři **Chrome** a zadej adresu z kroku 6.
+1. Na čtečce otevři **Chrome** a zadej adresu z kroku 6 **s kódem skladu**, např.
+   `https://<tvůj-github-účet>.github.io/aplikace-cs/?sklad=cs2` (bez něj se při víc skladech aplikace na sklad zeptá).
 2. Menu **⋮ → Přidat na plochu** (nebo *Instalovat aplikaci*) → *Instalovat*.
 3. Spusť aplikaci z ikony **Aplikace CS** na ploše – otevře se bez lišty prohlížeče.
 4. Přihlas se: vyber jméno, zadej PIN. Čtečka si pamatuje posledního uživatele.
 
 Nová verze webu se na čtečku dostane sama: při spuštění se na pozadí stáhne a projeví se při dalším otevření aplikace.
+
+---
+
+## Přechod na verzi 0.5.0 (více skladů, pro už nasazenou verzi 0.4.5)
+
+Stávající tabulka a Apps Script CS2 se stanou skladem `cs2` **beze změny dat** – setup jen přidá listy `Podniky`
+a `Moduly`. Pořadí nasazení webu a backendu nevadí: aplikace 0.4.5 funguje s novým serverem a aplikace 0.5.0 se starým
+serverem (podniky DEK + Stachema a všechny moduly).
+
+1. **Backend CS2** – buď workflow *Nasadit backend* (návod v další kapitole; poprvé s volbou *Zkouška*, pak ostře,
+   sklad `cs2`), nebo ručně: v tabulce **Rozšíření → Apps Script**, přidej nový soubor `Sklad` a vlož
+   [`Sklad.gs`](apps-script/Sklad.gs), **nahraď celý obsah** souborů [`Api.gs`](apps-script/Api.gs),
+   [`Auth.gs`](apps-script/Auth.gs), [`Fotky.gs`](apps-script/Fotky.gs), [`Konfigurace.gs`](apps-script/Konfigurace.gs),
+   [`Opravneni.gs`](apps-script/Opravneni.gs), [`Planovac.gs`](apps-script/Planovac.gs),
+   [`Prehled.gs`](apps-script/Prehled.gs), [`Setup.gs`](apps-script/Setup.gs), ulož (Ctrl+S) a **Nasadit → Spravovat
+   nasazení** → tužka → *Verze: **Nová verze*** → **Nasadit**. URL zůstane stejná.
+2. V tabulce **obnov stránku** (F5) a spusť **Aplikace CS → Založit / doplnit listy (setup)**. Vzniknou listy
+   `Podniky` (DEK a STA se současnými barvami – podle řádků STA v `Nastaveni`) a `Moduly` (`expirace` = `TRUE`).
+   Ostatní listy a data zůstanou, jak jsou. V menu přibude **Moduly skladu**.
+3. Web (verze **0.5.0**) se nasadí sám po pushi do `main`. Na čtečkách a PC aplikaci **dvakrát** zavři a otevři.
+   Přihlášení, poslední jméno, uložená data i neodeslaná fronta zůstanou (patří skladu `cs2`), na sklad se aplikace
+   neptá; v hlavičce rozcestníku je *Sklad CS2*.
+4. Nové čtečky CS2 instaluj z odkazu `https://<tvůj-github-účet>.github.io/aplikace-cs/?sklad=cs2`.
+
+Změna v listech `Podniky` a `Moduly` (i `Opravneni`) platí hned (spouštěč `onEdit` smaže cache), změna jinou cestou
+nejpozději za 5 minut; čtečka ji uvidí po dalším otevření aplikace nebo přihlášení.
+
+### Ověření etapy 6
+
+- [ ] CS2 po aktualizaci funguje jako dřív: přihlášení, kontrola lokace, úkoly, přehledy; data v tabulce beze změny.
+- [ ] Testovací druhý sklad (podle *Nový sklad – checklist*) má jen podnik DEK (bez přepínače podniků), vlastní uživatele
+      a vidí jen svá data; čtečka s odkazem `?sklad=<kód>` se hlásí do správného skladu (název v hlavičce).
+- [ ] Vypnutý modul (*Moduly skladu* → `expirace` = `FALSE`): dlaždice Expirace zmizí, v řízení zbude jen Správa
+      (Uživatelé, Oprávnění) a server akce modulu odmítne. Pak modul zase zapni.
+- [ ] Workflow *Nasadit backend* se skladem `vse` nahraje backend do obou skladů a URL zůstanou stejné.
+- [ ] Bez signálu udělám kontrolu lokace → *Změnit sklad* nepustí (hláška o frontě); po návratu signálu se fronta odešle
+      do správného skladu a teprve pak jde sklad změnit.
+
+---
+
+## Nasazení backendu do skladů (GitHub Actions + clasp)
+
+Workflow **Nasadit backend** nahraje složku `apps-script/` do Apps Scriptů skladů a **aktualizuje stávající nasazení
+na novou verzi** (`clasp deploy --deploymentId …` – URL zůstane stejná, nevzniká nové nasazení). Sklady jdou postupně;
+když jeden selže, ostatní se dokončí a na konci je jasně napsáno, který sklad zůstal na staré verzi.
+Na firemním PC nic instalovat nemusíš – clasp běží na serveru GitHubu. Potřebné údaje jsou v **GitHub Secrets**
+(repo je veřejné – do repa ani do logu se nedostanou).
+
+> clasp nahraje **všechny** soubory z `apps-script/` a soubory, které v repu nejsou (např. zapomenutý `Kód.gs`),
+> v projektu Apps Scriptu smaže. Kód se v editoru Apps Scriptu ručně neupravuje – jediná pravda je repo.
+
+### Jednorázově: zapnout Google Apps Script API
+
+1. Přihlas se do prohlížeče **Gmailem aplikace** (účet, pod kterým jsou tabulky skladů).
+2. Otevři [script.google.com/home/usersettings](https://script.google.com/home/usersettings).
+3. **Google Apps Script API → Zapnuto**. (Bez toho clasp hlásí *User has not enabled the Apps Script API*; po zapnutí
+   může trvat pár minut, než začne platit.)
+
+### Jednorázově: přihlášení clasp → Secret `CLASPRC_JSON` (GitHub Codespaces)
+
+Přihlášení se dělá v prohlížeči přes GitHub Codespaces (počítač v cloudu s terminálem) – na firemní PC se nic neinstaluje.
+
+1. Na GitHubu otevři repo → zelené tlačítko **Code** → záložka **Codespaces** → **Create codespace on main**.
+   Otevře se editor v prohlížeči; dole je **Terminál** (když ne: menu ☰ → *Terminal → New Terminal*).
+2. Do terminálu napiš a potvrď Enterem:
+   ```
+   npm i -g @google/clasp@2.4.2
+   ```
+3. Pak:
+   ```
+   clasp login --no-localhost
+   ```
+   clasp vypíše dlouhý odkaz – otevři ho (Ctrl + klik). Přihlas se **Gmailem aplikace** (ne osobním ani firemním účtem)
+   a povol přístup. Google pak buď ukáže kód – zkopíruj ho a vlož do terminálu, nebo skončí na stránce
+   *localhost … nelze se připojit* – v tom případě zkopíruj **celou adresu z adresního řádku** a vlož ji do terminálu.
+   clasp odpoví *Authorization successful* (případně *You are logged in as …*).
+4. Vypiš přihlašovací soubor:
+   ```
+   cat ~/.clasprc.json
+   ```
+   a zkopíruj **celý** výpis (od `{` po `}`). Je to tajný údaj – nikam jinam ho nevkládej.
+5. Na GitHubu v repu **Settings → Secrets and variables → Actions → New repository secret**:
+   *Name* `CLASPRC_JSON`, *Secret* = zkopírovaný obsah → **Add secret**.
+6. **Codespace smaž** (je v něm přihlášení): [github.com/codespaces](https://github.com/codespaces) → ⋯ u codespace →
+   **Delete**.
+
+### Seznam skladů → Secret `SKLADY_JSON`
+
+Pro každý sklad potřebuješ dvě ID (oboje v projektu Apps Scriptu skladu – tabulka → **Rozšíření → Apps Script**):
+
+- **scriptId** – **Nastavení projektu** (ozubené kolo vlevo) → *ID* → **ID skriptu** → *Kopírovat*.
+- **deploymentId** – **Nasadit → Spravovat nasazení** → vyber aktivní nasazení *Webová aplikace* → **ID nasazení**
+  → *Kopírovat*. (Je to i část URL webové aplikace mezi `/s/` a `/exec`.)
+
+Secret **`SKLADY_JSON`** (Settings → Secrets and variables → Actions → New repository secret) je seznam všech skladů:
+
+```json
+[
+  { "kod": "cs2", "scriptId": "ID skriptu CS2", "deploymentId": "ID nasazení CS2" },
+  { "kod": "dalsi", "scriptId": "ID skriptu dalšího skladu", "deploymentId": "ID nasazení dalšího skladu" }
+]
+```
+
+`kod` = stejný kód jako v `web/config.js`. GitHub hodnotu secretu už nikdy neukáže – **kopii si drž mimo repo**
+(např. ve správci hesel); při přidání skladu vložíš do secretu (*Update*) celý seznam znovu.
+
+### Nasazení
+
+1. Na GitHubu **Actions → Nasadit backend → Run workflow**.
+2. *Branch* `main`, **sklad** = kód skladu (např. `cs2`) nebo `vse` = všechny sklady ze `SKLADY_JSON`,
+   **Zkouška** zaškrtnutá → **Run workflow**. Zkouška nic nenahraje – jen ověří přihlášení, přístup ke skriptu a že
+   nasazení s tím ID existuje.
+3. Po doběhnutí otevři běh – **Summary** ukáže tabulku skladů s výsledkem.
+4. Když je zkouška zelená, spusť znovu **bez** *Zkouška* → kód se nahraje a nasazení dostane novou verzi (popis
+   *Aplikace CS 0.5.0 (commit)*). Každý sklad má v souhrnu ✅ / ❌.
+5. Přidala-li verze listy nebo sloupce (README to u přechodu napíše), spusť v tabulce každého skladu **setup**.
+
+Workflow jde spustit jen ručně a jen z větve `main` tohoto repa (ne z forků ani pull requestů).
+
+### Když nasazení selže
+
+- Souhrn běhu řekne, který sklad **zůstal na staré verzi** – ostatní jsou nasazené. Po opravě spusť workflow jen pro ten sklad.
+- *invalid_grant*, *unauthorized*, *Přihlášení vypršelo*, *No credentials found* → přihlášení clasp vypršelo nebo bylo
+  zrušeno (např. změna hesla Gmailu aplikace) → zopakuj **Codespaces** výše a secret `CLASPRC_JSON` aktualizuj (*Update*).
+- *User has not enabled the Apps Script API* → zapni API (výše) a za pár minut zkus znovu.
+- Zkouška hlásí, že nasazení nenašla, nebo *Requested entity was not found* → špatné `scriptId` / `deploymentId`
+  v `SKLADY_JSON` (nebo skript patří jinému účtu než Gmailu aplikace).
+- *Kód nahrán, nasazení selhalo* → v Apps Scriptu je nový kód, ale webová aplikace běží na staré verzi; spusť workflow
+  pro sklad znovu, nebo v editoru **Nasadit → Spravovat nasazení** → tužka → *Nová verze* → **Nasadit**.
+- Když nic z toho nepomůže, nasaď ručně (níže) – aplikace funguje stejně.
+
+### Ruční nasazení (záloha)
+
+Pro **každý** sklad zvlášť:
+
+1. Otevři tabulku skladu → **Rozšíření → Apps Script**.
+2. **Nahraď celý obsah** všech souborů verzemi z repa (na GitHubu soubor otevři → *Copy raw file*):
+   [`appsscript.json`](apps-script/appsscript.json) (v editoru viditelný po zaškrtnutí *Zobrazit soubor manifestu*
+   v Nastavení projektu) a 14 skriptů [`Api.gs`](apps-script/Api.gs), [`Auth.gs`](apps-script/Auth.gs),
+   [`Fotky.gs`](apps-script/Fotky.gs), [`Import.gs`](apps-script/Import.gs), [`Konfigurace.gs`](apps-script/Konfigurace.gs),
+   [`Kontrola.gs`](apps-script/Kontrola.gs), [`Listy.gs`](apps-script/Listy.gs), [`Opravneni.gs`](apps-script/Opravneni.gs),
+   [`Planovac.gs`](apps-script/Planovac.gs), [`Prehled.gs`](apps-script/Prehled.gs), [`Setup.gs`](apps-script/Setup.gs),
+   [`Sklad.gs`](apps-script/Sklad.gs), [`Sprava.gs`](apps-script/Sprava.gs), [`Ukoly.gs`](apps-script/Ukoly.gs).
+   Chybějící soubor přidej (**+** → *Skript*, název bez `.gs`). U přechodu na novou verzi README vždy píše, které
+   soubory se změnily – stačí ty.
+3. Ulož (Ctrl+S).
+4. **Nasadit → Spravovat nasazení** → tužka → *Verze: **Nová verze*** → **Nasadit**. URL zůstane stejná.
+5. Když to přechod vyžaduje, v tabulce F5 a **Aplikace CS → Založit / doplnit listy (setup)**.
+
+---
+
+## Nový sklad – checklist
+
+Vše pod **Gmailem aplikace** (stejný účet jako ostatní sklady – jedno přihlášení clasp pro všechny).
+
+1. **Tabulka:** [sheets.google.com](https://sheets.google.com) → Prázdná tabulka → název např. *Aplikace CS – <sklad> – data*.
+   Nesdílej ji (admin skladu pracuje jen v aplikaci, do tabulky ani Apps Scriptu přístup nemá).
+2. **Apps Script:** v tabulce **Rozšíření → Apps Script** → pojmenuj projekt *Aplikace CS – <sklad>* → **Nastavení
+   projektu**: zaškrtni *Zobrazit soubor manifestu*, časové pásmo *(GMT+01:00) Praha* → zkopíruj **ID skriptu**.
+3. **Webová aplikace:** **Nasadit → Nové nasazení** → *Webová aplikace*, *Spustit jako: Já*, *Kdo má přístup: Kdokoli*
+   → **Nasadit** (Google požádá o autorizaci – povol jako v kroku 3 nasazení) → zkopíruj **URL** a **ID nasazení**.
+   Prázdný projekt jde nasadit; kód do něj nahraje workflow.
+4. **Kód:** doplň sklad do Secretu `SKLADY_JSON` (celý seznam znovu – viz výše) → **Actions → Nasadit backend**
+   se skladem `<kód>` (nejdřív zkouška, pak ostře). Bez workflow: [ruční nasazení](#ruční-nasazení-záloha).
+   Kontrola: URL webové aplikace v prohlížeči ukáže *Aplikace CS – API běží*.
+5. **Setup:** v tabulce F5 → **Aplikace CS → Založit / doplnit listy (setup)** → autorizace → spusť znovu → jméno
+   **prvního admina skladu** (si nastaví PIN sám při prvním přihlášení). Vznikne podnik **jen DEK** a modul `expirace`
+   zapnutý.
+6. **Fotky:** **Aplikace CS → Povolit fotky (Google Disk)** – založí složku na fotky (každý sklad svou).
+7. **Plánovač:** **Aplikace CS → Plánovač – zapnout denní spouštění (5:30)** – spouštěč je v každém skriptu zvlášť,
+   bez tohoto kroku nový sklad žádné úkoly z plánovače nedostane.
+8. **Příjemci reportu a nastavení:** v listu `Nastaveni` (nebo v aplikaci *Správa → Nastavení podniku*) vyplň
+   `report_prijemci` a zkontroluj pásma a cíle.
+9. **Moduly:** **Aplikace CS → Moduly skladu** – nech zapnuté jen moduly, které sklad používá.
+10. **Frontend:** do [`web/config.js`](web/config.js) přidej `{ kod: '<kód>', nazev: '<krátký název>', api: '<URL>' }`
+    → commit a push do `main` → GitHub Pages se nasadí samo.
+11. **Čtečky:** otevři `https://<tvůj-github-účet>.github.io/aplikace-cs/?sklad=<kód>` a nainstaluj aplikaci na plochu.
+    Hlavička přihlášení ukazuje *Sklad <název>*. Zařízení, které už patří jinému skladu, se přepne až po odeslání
+    fronty (a odhlásí se ze starého skladu).
+12. **Ověření:** přihlas se jako admin skladu – v rozcestníku *Sklad <název>*, v Expiraci jen Stavebniny DEK bez
+    přepínače, v *Správa → Uživatelé* jen uživatelé tohoto skladu. Pak založ uživatele a naimportuj data skladu.
 
 ---
 
@@ -425,7 +637,7 @@ Listy ani sloupce se nemění, setup znovu spouštět není potřeba.
 - API: `POST` na URL webové aplikace, `Content-Type: text/plain`, tělo `{"action", "token", "data"}`,
   odpověď `{"ok": true, "data"}` nebo `{"ok": false, "error", "kod"}`.
   Každá akce má v `mapaAkci_()` (Api.gs) buď nic (bez přihlášení), `prihlaseni: true`, klíč `opravneni`, nebo
-  `role: 'admin'`. Bez přihlášení: `uzivatele.seznam`, `login`, `login.info` (má uživatel PIN?), `pin.nastav` (jen účet
+  `role: 'admin'`; akce modulu navíc `modul` (dnes `expirace`). Bez přihlášení: `uzivatele.seznam`, `login`, `login.info` (má uživatel PIN?), `pin.nastav` (jen účet
   bez PINu). Přihlášený: `logout`, `ja` (+ seznam oprávnění), `data.zaklad`, `kontroly.dnes`, `ucet.pin`,
   `diagnostika.odesli`. Podle oprávnění: `kontrola` – `lokace.nacti`, `lokace.dokonci`, `foto.nahraj`; `vydano` –
   `zaznam.stav` (idempotentní podle `id_akce`); `moje_ukoly` – `ukoly.moje`; `prehledy` – `prehled.data` (cache 5 min,
@@ -434,9 +646,15 @@ Listy ani sloupce se nemění, setup znovu spouštět není potřeba.
   `sprava.uzivatel.uloz`, `sprava.uzivatel.reset` (účty adminů jen admin); `importy` – `import.info`, `import.polozky`,
   `import.lokace`, `import.stav` (bez `potvrdit` jen náhled), `sprava.polozky`, `sprava.polozka.uloz`; `nastaveni` –
   `sprava.nastaveni`, `sprava.nastaveni.uloz`. Jen admin: `opravneni.nacti`, `opravneni.uloz`.
-- **Nový modul a oprávnění:** přidej skupinu klíčů do `MODULY_OPRAVNENI` (Konfigurace.gs, s výchozími rolemi), svým
-  akcím v `mapaAkci_()` uveď `opravneni`, v klientu podmiň dlaždice / obrazovky přes `ma()` (`web/js/opravneni.js`,
-  `OPRAVNENI_OBRAZOVEK` v `web/js/pc.js`). List `Opravneni` doplní setup, matice ve Správě se ukáže sama.
+- **Nový modul a oprávnění:** přidej modul do `MODULY_SKLADU` a skupinu klíčů do `MODULY_OPRAVNENI` (Konfigurace.gs,
+  s výchozími rolemi a modulem jako 5. prvkem), svým akcím v `mapaAkci_()` uveď `opravneni` a `modul`, v klientu klíče
+  do `MODUL_OPRAVNENI` (`web/js/opravneni.js`), dlaždice / obrazovky podmiň přes `ma()` (`rozcestnik.js`,
+  `OPRAVNENI_OBRAZOVEK` v `web/js/pc.js`) a adresy obrazovek do `MODUL_OBRAZOVKY` (`web/js/app.js`). Listy `Opravneni`
+  a `Moduly` doplní setup, matice ve Správě se ukáže sama.
+- **Více skladů (0.5.0):** akce s `modul` server u vypnutého modulu odmítne (kód `MODUL`); `login`, `pin.nastav`,
+  `ucet.pin`, `ja` a `data.zaklad` vracejí navíc `podniky` (`[{kod, nazev, barva, barva_text, poradi}]`) a `moduly`
+  (zapnuté). Klient: `web/js/sklad.js` (aktuální sklad, `?sklad=`, převod dat z 0.4.x), localStorage pod
+  `cs.<sklad>.<název>`, IndexedDB v3 (`zaklady` s klíčem `<sklad>|<podnik>`, položky fronty s `sklad`), `volej(…, {sklad})`.
 - Excel v prohlížeči: SheetJS 0.20.3 z `cdn.sheetjs.com` (pevná verze + kontrolní součet), načte se až v řízení.
 - Plánovač: funkce `planovac()` (spouštěč i menu), instalace spouštěče `instalujPlanovac()`.
 - `lokace.dokonci` (a `zaznam.stav` podle `id_akce`) je idempotentní: řádky v `Kontroly` nesou `id_davky`, výsledek

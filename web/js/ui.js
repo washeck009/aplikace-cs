@@ -1,8 +1,9 @@
 // Společné prvky obrazovek: escapování, toast, dialog, hlavička s frontou a odhlášením, navigace.
 import { relace, smazRelaci } from './uloziste.js';
 import { volej } from './api.js';
-import { obsahFronty, odesliFrontu, pocetVeFronte, zahodZFronty } from './fronta.js';
+import { neodeslaneSkladu, obsahFronty, odesliFrontu, pocetVeFronte, zahodZFronty } from './fronta.js';
 import { podnikPodleKodu } from './podniky.js';
+import { kodSkladu, skladPodleKodu, skladPolozky } from './sklad.js';
 
 /** Escapuje text pro vložení do HTML. */
 export function esc(text) {
@@ -74,15 +75,17 @@ export function nastavBarvuPodniku(kod) {
 
 /**
  * HTML hlavičky: šipka zpět (cíl jako hash), název, neodeslané změny, odhlášení.
- * `podnik` (kód) = hlavička v barvě podniku s jeho názvem (modul Expirace).
+ * `podnik` (kód) = hlavička v barvě podniku s jeho názvem (modul Expirace); `podtitul` = malý text pod názvem
+ * bez barvy podniku (název skladu na rozcestníku a přihlášení).
  */
-export function hlavicka(titulek, { zpet, podnik } = {}) {
+export function hlavicka(titulek, { zpet, podnik, podtitul } = {}) {
   const r = relace();
   const p = podnikPodleKodu(podnik);
   if (p) nastavBarvuPodniku(p.kod);
+  const pod = p ? p.nazev : podtitul;
   return `<header class="ph-head${p ? ' s-podnikem' : ''}">
     ${zpet ? `<button class="zpet" data-cil="${esc(zpet)}" aria-label="Zpět">←</button>` : ''}
-    <div class="t">${esc(titulek)}${p ? `<span class="ph-podnik">${esc(p.nazev)}</span>` : ''}</div>
+    <div class="t">${esc(titulek)}${pod ? `<span class="ph-podnik">${esc(pod)}</span>` : ''}</div>
     ${r ? `<button class="fronta" hidden aria-label="Neodeslané změny">⇡ <span></span></button>
       <button class="odhlasit" aria-label="Odhlásit">${esc(r.jmeno)} ⎋</button>` : ''}
   </header>`;
@@ -106,17 +109,23 @@ export function aktualizujIkonuFronty({ pocet, chyby = 0 }) {
 }
 
 async function zobrazFrontu() {
-  const vse = await obsahFronty();
+  const sklad = kodSkladu();
+  // Položky aktuálního skladu první; položky jiného skladu (odešlou se na jeho server) s popiskem skladu.
+  const vse = (await obsahFronty()).sort((a, b) => (skladPolozky(a) === sklad ? 0 : 1) - (skladPolozky(b) === sklad ? 0 : 1));
   const cas = (iso) => new Date(iso).toLocaleTimeString('cs-CZ', { hour: 'numeric', minute: '2-digit' });
   const radek = (p) => {
+    const cizi = skladPolozky(p) !== sklad;
     const co = p.typ === 'foto' ? `📷 Fotka · ${esc(p.data.lokace)}`
       : p.typ === 'stav' ? `🏷 ${esc(p.data.stav)} · ${esc(p.data.lokace || '')}`
         : `📦 Lokace <b>${esc(p.data.lokace)}</b>`;
     const stav = p.trvalaChyba ? `<span class="chyba-text">Chyba: ${esc(p.chyba)}</span>`
       : p.cekaNaPrihlaseni ? `Čeká na přihlášení: ${esc(p.autor)}`
         : p.chyba ? `Zkusím znovu (${esc(p.chyba)})` : 'Čeká na odeslání';
-    return `<div class="fronta-radek"><div>${co} · ${cas(p.vytvoreno)} · ${esc(p.autor)}<div class="hint">${stav}</div></div>
-      ${p.trvalaChyba ? `<button class="btn gry" data-zahodit="${p.id}">Zahodit</button>` : ''}</div>`;
+    const stitek = cizi ? `<b>Sklad ${esc(skladPodleKodu(skladPolozky(p))?.nazev || skladPolozky(p))}</b> · ` : '';
+    // Zahodit jde chybnou položku a položku jiného skladu, která čeká na přihlášení (v tom skladu už nikdo není).
+    const zahodit = p.trvalaChyba || (cizi && p.cekaNaPrihlaseni);
+    return `<div class="fronta-radek"><div>${stitek}${co} · ${cas(p.vytvoreno)} · ${esc(p.autor)}<div class="hint">${stav}</div></div>
+      ${zahodit ? `<button class="btn gry" data-zahodit="${p.id}">Zahodit</button>` : ''}</div>`;
   };
   const html = vse.length ? vse.map(radek).join('') : '<p class="hint">Vše je odeslané.</p>';
   dialog({
@@ -141,7 +150,7 @@ async function zobrazFrontu() {
 export async function odhlasit() {
   const r = relace();
   if (!r) return;
-  const neodeslane = (await obsahFronty()).filter((p) => p.autor === r.jmeno).length;
+  const neodeslane = (await neodeslaneSkladu()).filter((p) => p.autor === r.jmeno).length;
   const otazka = neodeslane
     ? `Máš ${neodeslane} neodeslaných změn. Odešlou se, až se na tomto zařízení znovu přihlásíš.\n\nOdhlásit uživatele ${r.jmeno}?`
     : `Odhlásit uživatele ${r.jmeno}?`;

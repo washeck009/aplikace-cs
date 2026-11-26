@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.5.0 – 2026-11-26 – Více skladů (etapa 6)
+
+### Přidáno
+- **Sklady:** `web/config.js` má seznam `SKLADY` (kód, název, API). Každý sklad má vlastní tabulku a Apps Script se
+  stejným kódem; data skladů jsou úplně oddělená. Sklad se volí odkazem `?sklad=<kód>` nebo obrazovkou *Ve kterém skladu
+  pracuješ?* (jen při víc skladech, když sklad ještě není uložený). Název skladu v hlavičce přihlášení a rozcestníku.
+- **Změnit sklad** na přihlašovací obrazovce (jen při víc skladech): odhlásí a smaže data starého skladu v zařízení.
+  Nejde, dokud jsou ve frontě neodeslané položky aktuálního skladu; výjimka jen přes dvojí potvrzení *Zahodit neodeslané
+  a změnit sklad* – zahození se zapíše do diagnostiky (oddíl *Změny skladu*).
+- **List `Podniky`** (kód, název, barvy, pořadí, aktivní) – podniky skladu místo pevného seznamu v kódu. Setup ho naplní:
+  tabulka CS2 DEK + STA se současnými barvami, nová tabulka jen DEK. Nastavení doplní pro každý aktivní podnik.
+  Sklad s jedním podnikem nemá přepínač podniků.
+- **List `Moduly`** a menu *Aplikace CS → Moduly skladu* (mění jen vlastník v tabulce). Vypnutý modul: server odmítne jeho
+  akce (kód `MODUL`), klient skryje dlaždice, obrazovky a záložky, oprávnění modulu se neposílají ani neukazují v matici.
+  Plánovač s vypnutým modulem nic nezakládá.
+- Spouštěč `onEdit`: změna v listech `Podniky`, `Moduly` a `Opravneni` platí v aplikaci hned.
+- `login`, `pin.nastav`, `ucet.pin`, `ja` a `data.zaklad` vracejí navíc `podniky` a `moduly` skladu.
+- **Workflow *Nasadit backend*** (GitHub Actions, ručně z `main`): clasp 2.4.2 nahraje `apps-script/` do vybraného
+  skladu nebo všech (`vse`) a aktualizuje stávající nasazení (stejná URL); režim *Zkouška*, souhrn po skladech,
+  při chybě pokračuje a nakonec vypíše sklady na staré verzi. Přihlášení a ID skriptů jen v GitHub Secrets.
+
+### Změněno
+- Vše uložené v zařízení je po skladech: localStorage `cs.<sklad>.*`, IndexedDB v3 (`zaklady` s klíčem
+  `<sklad>|<podnik>`), položky offline fronty nesou `sklad` a odcházejí vždy na API svého skladu. Ikona fronty počítá
+  aktuální sklad, dialog fronty označí položky jiného skladu.
+- Převod čtečky CS2 z 0.4.x: přihlášení, poslední jméno, cache dat i fronta se přiřadí skladu `cs2` – bez nového výběru.
+- Kompatibilita: nový backend funguje s aplikací 0.4.5, nová aplikace se starým backendem (DEK + STA, všechny moduly).
+- README: přechod CS2, nasazení backendu (Codespaces pro `CLASPRC_JSON`, `SKLADY_JSON`, chyby, ruční záloha),
+  checklist nového skladu.
+
 ## 0.4.5 – 2026-11-11 – Rychlejší a spolehlivější přihlášení a volání serveru
 
 ### Přidáno

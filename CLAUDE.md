@@ -5,10 +5,10 @@ vzhled a ovládání v klikací maketě `docs/maketa.html` (otevři v prohlíže
 podle `docs/prompty/etapa-N.md`.
 
 ## O co jde
-Webová aplikace (PWA) pro centrální sklad. Hlavní aplikace = rozcestník modulů; první a zatím jediný modul
-je **Kontrola expirací** (doby trvanlivosti barev a dalšího zboží) pro dva podniky: **Stavebniny DEK** a **Stachema**.
-Oba podniky mají stejný proces i vzhled, liší se jen daty (číselník, lokace, záznamy, nastavení pásem).
-Nahrazuje starou aplikaci v AppSheet.
+Webová aplikace (PWA) pro sklady firmy (od 0.5.0 **více skladů**: CS2 a 2–3 další). Hlavní aplikace = rozcestník
+modulů; první a zatím jediný modul je **Kontrola expirací** (doby trvanlivosti barev a dalšího zboží). Sklad CS2 hlídá
+dva podniky – **Stavebniny DEK** a **Stachema**, ostatní sklady jen Stavebniny DEK. Podniky i sklady mají stejný proces
+i vzhled, liší se jen daty (číselník, lokace, záznamy, nastavení pásem). Nahrazuje starou aplikaci v AppSheet.
 
 Uživatelé: skladníci na čtečkách **Urovo DT40 / DT50S / DT66** (Android, Chrome), vedoucí a manažeři (PC i mobil),
 administrátor (vlastník projektu). Skladníci **nemají žádné firemní ani Google účty**.
@@ -21,6 +21,8 @@ administrátor (vlastník projektu). Skladníci **nemají žádné firemní ani 
 - **Databáze = Google tabulka** (listy viz specifikace). Fotky = Google Disk (složka nastavená v listu Nastaveni).
 - Časové spouštěče Apps Scriptu: plánovač kontrol (denně ráno), týdenní report (pondělí).
 - `docs/` – specifikace, maketa, prompty. Na Pages se **nepublikuje**.
+- **Více skladů:** jeden frontend + pro každý sklad **vlastní tabulka a vlastní Apps Script** (stejný kód), vše pod
+  jedním Gmailem aplikace. Žádný sloupec „sklad“ v datech – oddělení zajišťují samostatné backendy.
 
 ## Pravidla
 - **Repo je veřejné.** Nikdy do něj nedávej hesla, PINy, tokeny, e-mailové adresy, skutečná data ze skladu,
@@ -77,6 +79,29 @@ administrátor (vlastník projektu). Skladníci **nemají žádné firemní ani 
 7. Import má vždy **náhled** (nic nezapíše) a teprve pak potvrzení; uzavření zboží importem (`import uzavřel`)
    nesmí zavřít záznam založený / ověřený / změněný po „stavu ke dni“.
 
+## Více skladů (závazné – rozhodnutí vlastníka z etapy 6, verze 0.5.0)
+1. **Data skladů jsou úplně oddělená** – žádný sklad nevidí data jiného. Klient ukládá vše **po skladech**: localStorage
+   jen přes `uloziste.js` / `sklad.js` (klíč `cs.<sklad>.<název>`; za zařízení jen `cs.sklad`, `cs.diagnostika`,
+   `cs.rezimSkeneru`, `cs.kamera`, `cs.zmenySkladu`), IndexedDB `zaklady` s klíčem `<sklad>|<podnik>`. **Každá položka
+   offline fronty nese `sklad` a odchází vždy na API svého skladu** (`volej(…, {sklad})`), nikdy na API aktuálního
+   skladu, pokud je jiný. Položka bez `sklad` (z 0.4.x) patří `cs2`.
+2. **Změna skladu je zakázaná, dokud jsou ve frontě neodeslané položky aktuálního skladu**; výjimka jen přes dvojí
+   potvrzení se zahozením (zápis do diagnostiky). Změna = odhlášení a smazání dat starého skladu v zařízení.
+3. **Podniky z listu `Podniky`** (server `podnikySkladu_()` / `podniky_()`, klient `podniky()` z `podniky.js`) – nikdy
+   pevný seznam v kódu. Výchozí podniky (bez listu): DEK, STA jen když jsou pro něj řádky v `Nastaveni` (CS2).
+   Sklad s jedním podnikem nemá přepínač podniků.
+4. **Moduly zapíná po skladech jen vlastník** v listu `Moduly` (menu *Moduly skladu*). Každá akce modulu má v `mapaAkci_()`
+   klíč `modul` – server ji u vypnutého modulu odmítne (`MODUL`), oprávnění vypnutého modulu se klientovi neposílají ani
+   neukazují v matici. Přihlášení, účet, správa uživatelů a oprávnění jsou vždy zapnuté.
+5. **Z aplikace nesmí jít nic, co mění kód, moduly nebo podniky** (admin skladu = role `admin` v aplikaci, do tabulky
+   ani Apps Scriptu přístup nemá).
+6. **Kompatibilita při přechodu:** nový backend musí fungovat se starším frontendem a nový frontend se starším backendem
+   (nová pole v odpovědích jen přidávat, chybějící pole v klientu nahradit chováním CS2). Na čtečkách se nová verze
+   projeví až po druhém otevření.
+7. **Nasazení backendu** jen workflow *Nasadit backend* (ručně, z `main`; clasp 2.4.2 na runneru) nebo ručně v editoru.
+   `scriptId`, `deploymentId` a přihlášení clasp jsou jen v GitHub Secrets (`SKLADY_JSON`, `CLASPRC_JSON`) – nikdy do
+   repa ani do logu. Na firemním PC se nic neinstaluje (Node.js nejde – chybí práva správce).
+
 ## Skenování na čtečkách Urovo (závazné – ověřeno na Urovo DT66, verze 0.2.3)
 Hardwarový skener posílá kód **přes IME (commitText)**, ne jako stisky kláves. Každé z pravidel níže vzniklo z chyby,
 kdy se skeny ztrácely (fungoval jen první sken). Při jakékoliv úpravě skenování nebo obrazovek se skenováním je
@@ -104,7 +129,10 @@ Ladění na čtečce: diagnostika je v aplikaci skrytá; zapne se 5× klepnutím
 klávesnice/IME, stav fokusu, přepínač režimu C/B, *Odeslat výpis* do listu `Log_chyb`). Ve výchozím stavu je vypnutá
 a tak ji nech.
 
-## Nasazení (vlastník dělá ručně, pokud není nastavený clasp)
-1. Google tabulka → Rozšíření → Apps Script → vložit soubory z `apps-script/` → spustit `setup()` (založí listy).
-2. Nasadit jako webovou aplikaci → URL vložit do `web/config.js`.
+## Nasazení
+1. Backend: workflow **Actions → Nasadit backend** (sklad / `vse`, nejdřív *Zkouška*) – `clasp push` + `clasp deploy
+   --deploymentId` (stejná URL). Záloha: ručně v editoru Apps Scriptu každého skladu (README). Pak `setup()`, když verze
+   přidala listy nebo sloupce.
+2. Nový sklad: README → *Nový sklad – checklist* (tabulka, Apps Script, nasazení, `SKLADY_JSON`, setup, fotky, plánovač,
+   příjemci reportu, moduly, `SKLADY` ve `web/config.js`, odkaz `?sklad=<kód>`).
 3. Push do `main` → GitHub Actions nasadí `web/` na GitHub Pages.

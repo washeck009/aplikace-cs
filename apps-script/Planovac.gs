@@ -19,9 +19,11 @@ function planovac() {
   try {
     uklidVlastnosti_();
   } catch (e) { console.error('Úklid vlastností', e); }
+  // Plánovač patří k modulu expirace – ve skladu s vypnutým modulem nezakládá úkoly.
+  if (!modulZapnut_('expirace')) return [];
   const souhrn = sZamkem_(function () {
     const ted = new Date();
-    return Object.keys(PODNIKY).map(function (podnik) { return naplanujPodnik_(podnik, ted); });
+    return Object.keys(podniky_()).map(function (podnik) { return naplanujPodnik_(podnik, ted); });
   });
   console.log(JSON.stringify(souhrn));
   return souhrn;
@@ -230,7 +232,7 @@ function menuPlanovacTed() {
   const souhrn = planovac();
   const nazvy = { a: 'bez kontroly', b: 'červené pásmo', c: 'z importu', d: 'naskladněno po kontrole' };
   oznam_('Plánovač doběhl.\n' + souhrn.map(function (s) {
-    return PODNIKY[s.podnik] + ': ' + PORADI_PRAVIDEL.map(function (k) { return nazvy[k] + ' – ' + s[k]; }).join('; ');
+    return nazevPodniku_(s.podnik) + ': ' + PORADI_PRAVIDEL.map(function (k) { return nazvy[k] + ' – ' + s[k]; }).join('; ');
   }).join('\n'));
 }
 

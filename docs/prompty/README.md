@@ -10,3 +10,4 @@ aplikaci vyzkoušej podle bodu „Hotovo, když“ a teprve pak pokračuj dalš�
 | 3 | Úkoly, Blíží se expirace, plánovač kontrol |
 | 4 | PC část: přehled, záznamy + export, správa, importy z ERP |
 | 5 | Týdenní report, převod dat z AppSheet, doladění na pilot |
+| 6 | Více skladů: výběr skladu, podniky a moduly po skladech, nasazení backendu do všech skladů (`etapa-6-vicesklad.md`) |

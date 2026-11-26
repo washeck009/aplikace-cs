@@ -1,7 +1,8 @@
 // Řízení (PC část) – rám s postranním menu podle makety a společné prvky obrazovek.
 // Položky menu a obrazovky podle oprávnění (Správa → Oprávnění); každou akci kontroluje i server.
 import { ma } from './opravneni.js';
-import { NAZVY_ROLI, PODNIKY, podnikPodleKodu } from './podniky.js';
+import { NAZVY_ROLI, podniky, podnikPodleKodu, vicePodniku } from './podniky.js';
+import { aktualniSklad, modulZapnut } from './sklad.js';
 import { esc, nastavBarvuPodniku, odhlasit, prejdi } from './ui.js';
 import { relace as aktualniRelace, ulozPodnik } from './uloziste.js';
 
@@ -25,6 +26,9 @@ const MENU = [
 
 const smiObrazovku = (klic) => ma(...OPRAVNENI_OBRAZOVEK[klic]);
 
+/** Název PC části: s vypnutým modulem expirace v ní zbývá jen správa (uživatelé, oprávnění). */
+export const nazevRizeni = () => (modulZapnut('expirace') ? 'Expirace – řízení' : 'Správa skladu');
+
 /** První obrazovka řízení, kterou uživatel smí vidět (dlaždice v rozcestníku, adresa #/pc). */
 export function vychoziObrazovkaRizeni() {
   return (MENU.find(([klic]) => smiObrazovku(klic)) || MENU[0])[2];
@@ -36,10 +40,11 @@ export function vychoziObrazovkaRizeni() {
  */
 export function pcRam(koren, relace, aktivni, obsah, podnik) {
   const p = podnikPodleKodu(podnik);
+  const sklad = aktualniSklad();
   nastavBarvuPodniku(p?.kod);
   koren.innerHTML = `<div class="pc">
     <nav class="side">
-      <div class="lg">Aplikace CS<br><span class="lg-sub">Expirace – řízení</span></div>
+      <div class="lg">Aplikace CS${sklad ? ` · ${esc(sklad.nazev)}` : ''}<br><span class="lg-sub">${nazevRizeni()}</span></div>
       ${MENU.filter(([klic]) => smiObrazovku(klic)).map(([klic, popisek, cil]) =>
         `<button class="${klic === aktivni ? 'on' : ''}" data-cil="${cil}">${popisek}</button>`).join('')}
       <button data-rozcestnik>← Rozcestník</button>
@@ -47,7 +52,7 @@ export function pcRam(koren, relace, aktivni, obsah, podnik) {
         <button class="odkaz" data-ucet>Můj účet</button> · <button class="odkaz" data-odhlasit>Odhlásit</button></div>
     </nav>
     <div class="pc-sloupec">
-      <div class="pc-pruh"><b>Expirace – řízení</b>${p ? `<span>${esc(p.nazev)}</span>` : ''}</div>
+      <div class="pc-pruh"><b>${nazevRizeni()}</b>${p ? `<span>${esc(p.nazev)}</span>` : ''}</div>
       <main class="main">${obsah}</main>
     </div>
   </div>`;
@@ -57,9 +62,9 @@ export function pcRam(koren, relace, aktivni, obsah, podnik) {
   koren.querySelector('[data-ucet]').addEventListener('click', () => prejdi('#/ucet'));
 }
 
-/** Přepínač podniku (záložky) – HTML. */
-export const prepinacPodniku = (podnik) => `<div class="tabs">${PODNIKY.map((p) =>
-  `<button class="chip${p.kod === podnik ? ' on' : ''}" data-podnik="${p.kod}">${esc(p.nazev)}</button>`).join('')}</div>`;
+/** Přepínač podniku (záložky) – HTML; sklad s jedním podnikem přepínač nemá. */
+export const prepinacPodniku = (podnik) => (vicePodniku() ? `<div class="tabs">${podniky().map((p) =>
+  `<button class="chip${p.kod === podnik ? ' on' : ''}" data-podnik="${esc(p.kod)}">${esc(p.nazev)}</button>`).join('')}</div>` : '');
 
 /** Napojí přepínač podniku: uloží volbu a zavolá `znovu()` (překreslení obrazovky). */
 export function napojPrepinacPodniku(koren, znovu) {

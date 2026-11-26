@@ -3,7 +3,7 @@
 import { jeBezSite, volej } from '../api.js';
 import { ma } from '../opravneni.js';
 import { cekajiciDavky } from '../fronta.js';
-import { PODNIKY } from '../podniky.js';
+import { segmentPodniku } from '../podniky.js';
 import { pripravSkener } from '../skener.js';
 import { esc, hlavicka, napojHlavicku, prejdi } from '../ui.js';
 import { ulozeneUkoly, ulozPodnik, ulozUkoly, zvolenyPodnik } from '../uloziste.js';
@@ -20,8 +20,7 @@ export async function zobrazMojeUkoly(koren, relace) {
     const ukoly = await sFrontou(data?.ukoly, podnik);
     if (!aktualni()) return;
     koren.innerHTML = hlavicka('Moje úkoly', { zpet: '#/expirace', podnik }) + `<main class="ph-body">
-      <div class="seg">${PODNIKY.map((p) =>
-        `<button data-podnik="${p.kod}" class="${p.kod === podnik ? 'on' : ''}">${esc(p.nazev)}</button>`).join('')}</div>
+      ${segmentPodniku(podnik)}
       ${zprava ? `<div class="upozorneni">${esc(zprava)}</div>` : ''}
       ${!data ? '<p class="hint">Načítám úkoly…</p>'
         : ukoly.length ? ukoly.map(kartaUkolu).join('') : '<p class="hint">Žádné otevřené úkoly. 👍</p>'}

@@ -7,10 +7,13 @@
 /**
  * Seznam akcí. Bez `prihlaseni` = bez přihlášení; `prihlaseni: true` = stačí platné přihlášení;
  * `opravneni` = klíč oprávnění (nebo pole – stačí jedno z nich) podle listu Opravneni (MODULY_OPRAVNENI);
- * `role: 'admin'` = jen admin (oprávnění samotná). Nový modul přidá své akce s vlastními klíči oprávnění.
+ * `role: 'admin'` = jen admin (oprávnění samotná); `modul` = modul skladu (MODULY_SKLADU, list Moduly) – když je ve
+ * skladu vypnutý, server akci odmítne (kód MODUL) i adminovi. Nový modul přidá své akce s vlastními klíči
+ * oprávnění a svým modulem. Přihlášení, účet, správa uživatelů a oprávnění nemají modul – fungují vždy.
  * Ve funkci, ne v konstantě – funkce z ostatních souborů nemusí být při načtení souboru ještě definované.
  */
 function mapaAkci_() {
+  const E = 'expirace';
   return {
     'ping': { fn: akcePing_ },
     'uzivatele.seznam': { fn: akceSeznamUzivatelu_ },
@@ -20,34 +23,34 @@ function mapaAkci_() {
     'ucet.pin': { prihlaseni: true, fn: akceUcetPin_ },
     'logout': { prihlaseni: true, fn: akceLogout_ },
     'ja': { prihlaseni: true, fn: akceJa_ },
-    'data.zaklad': { prihlaseni: true, fn: akceDataZaklad_ },
-    'kontroly.dnes': { prihlaseni: true, fn: akceKontrolyDnes_ },
+    'data.zaklad': { prihlaseni: true, modul: E, fn: akceDataZaklad_ },
+    'kontroly.dnes': { prihlaseni: true, modul: E, fn: akceKontrolyDnes_ },
     'diagnostika.odesli': { prihlaseni: true, fn: akceDiagnostikaOdesli_ },
     // Expirace – čtečka
-    'lokace.nacti': { opravneni: 'kontrola', fn: akceLokaceNacti_ },
-    'lokace.dokonci': { opravneni: 'kontrola', fn: akceLokaceDokonci_ },
-    'foto.nahraj': { opravneni: 'kontrola', fn: akceFotoNahraj_ },
-    'zaznam.stav': { opravneni: 'vydano', fn: akceZaznamStav_ },
-    'ukoly.moje': { opravneni: 'moje_ukoly', fn: akceUkolyMoje_ },
+    'lokace.nacti': { opravneni: 'kontrola', modul: E, fn: akceLokaceNacti_ },
+    'lokace.dokonci': { opravneni: 'kontrola', modul: E, fn: akceLokaceDokonci_ },
+    'foto.nahraj': { opravneni: 'kontrola', modul: E, fn: akceFotoNahraj_ },
+    'zaznam.stav': { opravneni: 'vydano', modul: E, fn: akceZaznamStav_ },
+    'ukoly.moje': { opravneni: 'moje_ukoly', modul: E, fn: akceUkolyMoje_ },
     // Expirace – řízení (úkoly ke čtení vidí, kdo má přehledy nebo zadávání)
-    'prehled.data': { opravneni: 'prehledy', fn: akcePrehledData_ },
-    'zaznamy.seznam': { opravneni: 'zaznamy', fn: akceZaznamySeznam_ },
-    'kontroly.log': { opravneni: 'zaznamy', fn: akceKontrolyLog_ },
-    'ukoly.seznam': { opravneni: ['prehledy', 'ukoly_zadavani'], fn: akceUkolySeznam_ },
-    'ukoly.zadej': { opravneni: 'ukoly_zadavani', fn: akceUkolyZadej_ },
-    'ukoly.zrus': { opravneni: 'ukoly_zadavani', fn: akceUkolyZrus_ },
+    'prehled.data': { opravneni: 'prehledy', modul: E, fn: akcePrehledData_ },
+    'zaznamy.seznam': { opravneni: 'zaznamy', modul: E, fn: akceZaznamySeznam_ },
+    'kontroly.log': { opravneni: 'zaznamy', modul: E, fn: akceKontrolyLog_ },
+    'ukoly.seznam': { opravneni: ['prehledy', 'ukoly_zadavani'], modul: E, fn: akceUkolySeznam_ },
+    'ukoly.zadej': { opravneni: 'ukoly_zadavani', modul: E, fn: akceUkolyZadej_ },
+    'ukoly.zrus': { opravneni: 'ukoly_zadavani', modul: E, fn: akceUkolyZrus_ },
     // Správa (účty adminů spravuje jen admin – hlídá Sprava.gs)
     'sprava.uzivatele': { opravneni: 'sprava_uzivatelu', fn: akceSpravaUzivatele_ },
     'sprava.uzivatel.uloz': { opravneni: 'sprava_uzivatelu', fn: akceSpravaUzivatelUloz_ },
     'sprava.uzivatel.reset': { opravneni: 'sprava_uzivatelu', fn: akceSpravaUzivatelReset_ },
-    'import.info': { opravneni: 'importy', fn: akceImportInfo_ },
-    'import.polozky': { opravneni: 'importy', fn: akceImportPolozky_ },
-    'import.lokace': { opravneni: 'importy', fn: akceImportLokace_ },
-    'import.stav': { opravneni: 'importy', fn: akceImportStav_ },
-    'sprava.polozky': { opravneni: 'importy', fn: akceSpravaPolozky_ },
-    'sprava.polozka.uloz': { opravneni: 'importy', fn: akceSpravaPolozkaUloz_ },
-    'sprava.nastaveni': { opravneni: 'nastaveni', fn: akceSpravaNastaveni_ },
-    'sprava.nastaveni.uloz': { opravneni: 'nastaveni', fn: akceSpravaNastaveniUloz_ },
+    'import.info': { opravneni: 'importy', modul: E, fn: akceImportInfo_ },
+    'import.polozky': { opravneni: 'importy', modul: E, fn: akceImportPolozky_ },
+    'import.lokace': { opravneni: 'importy', modul: E, fn: akceImportLokace_ },
+    'import.stav': { opravneni: 'importy', modul: E, fn: akceImportStav_ },
+    'sprava.polozky': { opravneni: 'importy', modul: E, fn: akceSpravaPolozky_ },
+    'sprava.polozka.uloz': { opravneni: 'importy', modul: E, fn: akceSpravaPolozkaUloz_ },
+    'sprava.nastaveni': { opravneni: 'nastaveni', modul: E, fn: akceSpravaNastaveni_ },
+    'sprava.nastaveni.uloz': { opravneni: 'nastaveni', modul: E, fn: akceSpravaNastaveniUloz_ },
     // Oprávnění samotná nastavuje jen admin (admin má vždy vše).
     'opravneni.nacti': { role: 'admin', fn: akceOpravneniNacti_ },
     'opravneni.uloz': { role: 'admin', fn: akceOpravneniUloz_ }
@@ -69,6 +72,9 @@ function doPost(e) {
     if (!akce) throw chyba_('Neznámá akce: ' + pozadavek.action);
     if (akce.prihlaseni || akce.opravneni || akce.role) {
       uzivatel = overToken_(pozadavek.token);
+      if (akce.modul && !modulZapnut_(akce.modul)) {
+        throw chyba_('Tato část aplikace (' + akce.modul + ') je v tomto skladu vypnutá.', 'MODUL');
+      }
       const smi = akce.role ? maRoli_(uzivatel, akce.role) : !akce.opravneni || maOpravneni_(uzivatel, akce.opravneni);
       if (!smi) throw chyba_('Na tuto akci nemáš oprávnění.', 'ROLE');
     }
@@ -109,8 +115,9 @@ function odpoved_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
 
+/** Kód podniku, jen když je ve skladu aktivní (list Podniky). */
 function overPodnik_(podnik) {
-  if (!PODNIKY[podnik]) throw chyba_('Neznámý podnik: ' + podnik);
+  if (!podniky_()[podnik]) throw chyba_('Neznámý podnik: ' + podnik);
   return podnik;
 }
 
@@ -167,8 +174,12 @@ function akceDataZaklad_(data) {
   const nastaveni = nactiNastaveni_(podnik);
   NASTAVENI_JEN_SERVER.forEach(function (k) { delete nastaveni[k]; });
 
+  const sklad = infoSkladu_();
   return {
     podnik: podnik,
+    // Podniky a moduly skladu – klient si je obnoví i při stahování dat (změna v tabulce bez nového přihlášení).
+    podniky: sklad.podniky,
+    moduly: sklad.moduly,
     polozky: polozky,
     lokace: lokace,
     zaznamy: zaznamy,

@@ -130,13 +130,17 @@ function vytvorToken_(uzivatel) {
   // Prošlé tokeny se uklízejí denně (uklidVlastnosti_) – přihlášení nečte celé Script Properties.
   vlastnosti.setProperty(PREFIX_TOKENU + sha256Hex_(token),
     JSON.stringify({ id: text_(uzivatel.id), platnost: platnost.getTime() }));
+  const sklad = infoSkladu_();
   return {
     token: token,
     jmeno: text_(uzivatel.jmeno),
     role: roleUzivatele_(uzivatel),
     // Klient podle seznamu skrývá dlaždice a tlačítka; rozhoduje vždy server.
     opravneni: opravneniRole_(roleUzivatele_(uzivatel)),
-    platnost: platnost.toISOString()
+    platnost: platnost.toISOString(),
+    // Podniky a zapnuté moduly skladu (od 0.5.0; starší klient je ignoruje).
+    podniky: sklad.podniky,
+    moduly: sklad.moduly
   };
 }
 
@@ -312,5 +316,7 @@ function akceLogout_(data, uzivatel) {
 }
 
 function akceJa_(data, uzivatel) {
-  return { jmeno: uzivatel.jmeno, role: uzivatel.role, opravneni: uzivatel.opravneni, platnost: uzivatel.platnost };
+  const sklad = infoSkladu_();
+  return { jmeno: uzivatel.jmeno, role: uzivatel.role, opravneni: uzivatel.opravneni, platnost: uzivatel.platnost,
+    podniky: sklad.podniky, moduly: sklad.moduly };
 }

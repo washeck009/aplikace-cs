@@ -5,7 +5,7 @@ import { ma } from '../opravneni.js';
 import { nactiZaklad, ulozZaklad } from '../db.js';
 import { kratkeDatum, nazevZbozi, pasmo, stitekPasma, zbyvaDni } from '../expirace.js';
 import { pridejDoFronty, zaznamySFrontou } from '../fronta.js';
-import { PODNIKY } from '../podniky.js';
+import { nazevPodniku as nazevPodnikuKodu, segmentPodniku } from '../podniky.js';
 import { pripravSkener } from '../skener.js';
 import { dialog, esc, hlavicka, napojHlavicku, prejdi, toast } from '../ui.js';
 import { ulozPodnik, zvolenyPodnik } from '../uloziste.js';
@@ -51,11 +51,10 @@ async function vykresli(koren, relace, zaklad, zprava) {
       return filtr === 'vse' || (filtr === 'rx' ? p === 'r' || p === 'x' : p === filtr);
     })
     .sort((a, b) => (zbyvaDni(a.expirace) ?? 1e9) - (zbyvaDni(b.expirace) ?? 1e9) || a.lokace.localeCompare(b.lokace));
-  const nazevPodniku = PODNIKY.find((p) => p.kod === podnik)?.nazev || podnik;
+  const nazevPodniku = nazevPodnikuKodu(podnik);
 
   koren.innerHTML = hlavicka('Blíží se expirace', { zpet: '#/expirace', podnik }) + `<main class="ph-body">
-    <div class="seg">${PODNIKY.map((p) =>
-      `<button data-podnik="${p.kod}" class="${p.kod === podnik ? 'on' : ''}">${esc(p.nazev)}</button>`).join('')}</div>
+    ${segmentPodniku(podnik)}
     <div class="chips filtry">${FILTRY.map(([k, t]) =>
       `<button class="chip${filtr === k ? ' on' : ''}" data-filtr="${k}">${t}</button>`).join('')}</div>
     <div class="hint mb">Pásma ${esc(nazevPodniku)}: červená ≤ ${esc(n.hranice_cervena ?? '?')} dní, žlutá ≤ ${esc(n.hranice_zluta ?? '?')} dní.

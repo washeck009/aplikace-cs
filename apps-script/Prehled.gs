@@ -14,7 +14,7 @@ function klicCachePrehledu_(podnik) {
 
 function vymazCachePrehledu_() {
   try {
-    CacheService.getScriptCache().removeAll(Object.keys(PODNIKY).map(klicCachePrehledu_));
+    CacheService.getScriptCache().removeAll(Object.keys(podniky_()).map(klicCachePrehledu_));
   } catch (e) { /* cache je jen zrychlení */ }
 }
 

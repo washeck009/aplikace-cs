@@ -3,6 +3,7 @@
 // Zapíná a vypíná se 5× klepnutím na číslo verze v rozcestníku; volba se pamatuje na zařízení.
 import { volej } from './api.js';
 import { nastavRezimPole, REZIMY_POLE, rezimPole, stavSkeneru } from './skener.js';
+import { kodSkladu, logZmenSkladu } from './sklad.js';
 import { toast } from './ui.js';
 import { VERZE } from './verze.js';
 
@@ -114,7 +115,7 @@ function text() {
     predchozi = u.cas;
     return `${cas(u.cas)}${odstup} ${u.typ} ${popisUdalosti(u)}`;
   });
-  return `Verze ${VERZE} · režim pole ${s.rezim} (${REZIMY_POLE[s.rezim]}) · ${navigator.userAgent}\n`
+  return `Verze ${VERZE} · sklad ${kodSkladu() || '–'} · režim pole ${s.rezim} (${REZIMY_POLE[s.rezim]}) · ${navigator.userAgent}\n`
     + `Fokus: ${popisCile(a)} · okno ${document.hasFocus() ? 'aktivní' : 'NEaktivní'} · ${document.visibilityState}\n`
     + `Skener: ${s.zobrazen ? 'zobrazen' : 'skrytý'} · obsluha ${s.obsluha ? 'ano' : 'NE'} · ${s.zpracovava ? 'zpracovává' : 'volný'}`
     + ` · fokus v poli ${s.fokusVPoli ? 'ano' : 'NE'} · readOnly ${s.readOnly ? 'ano' : 'ne'} · inputmode ${s.inputmode}`
@@ -123,7 +124,9 @@ function text() {
     + `\nZměny fokusu:\n${fokus.map((f) => `${cas(f.cas)} ${f.typ} ${f.cil}`).join('\n') || '–'}`
     + `\n\nKamera:\n${kamera.map((k) => `${cas(k.cas)} ${k.text}`).join('\n') || '–'}`
     + `\n\nVolání API (posledních ${MAX_API}, doba v ms):\n${api.map((a) =>
-      `${cas(a.cas)} ${a.akce} ${a.ms} ms ${a.vysledek}${a.pokus > 1 ? ` (pokus ${a.pokus})` : ''}`).join('\n') || '–'}`;
+      `${cas(a.cas)} ${a.akce} ${a.ms} ms ${a.vysledek}${a.pokus > 1 ? ` (pokus ${a.pokus})` : ''}`).join('\n') || '–'}`
+    + `\n\nZměny skladu (zařízení):\n${logZmenSkladu().map((z) =>
+      `${new Date(z.cas).toLocaleString('cs-CZ')} ${z.text}`).join('\n') || '–'}`;
 }
 
 function vykresliRezim() {

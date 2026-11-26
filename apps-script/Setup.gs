@@ -11,6 +11,7 @@ function onOpen() {
     .addItem('Resetovat PIN / odemknout uživatele', 'menuResetovatPin')
     .addSeparator()
     .addItem('Povolit fotky (Google Disk)', 'menuFotky')
+    .addItem('Moduly skladu', 'menuModuly')
     .addSeparator()
     .addItem('Plánovač – spustit teď', 'menuPlanovacTed')
     .addItem('Plánovač – zapnout denní spouštění (5:30)', 'menuInstalovatPlanovac')
@@ -18,12 +19,12 @@ function onOpen() {
 }
 
 /**
- * Vyžádá oprávnění ke Google Disku a založí složky na fotky obou podniků (pokud nejsou).
+ * Vyžádá oprávnění ke Google Disku a založí složky na fotky podniků skladu (pokud nejsou).
  * Bez tohoto povolení webová aplikace fotky nenahraje.
  */
 function menuFotky() {
-  const slozky = Object.keys(PODNIKY).map(function (podnik) {
-    return PODNIKY[podnik] + ': ' + slozkaFotek_(podnik).getName();
+  const slozky = podnikySkladu_().map(function (p) {
+    return p.nazev + ': ' + slozkaFotek_(p.kod).getName();
   });
   oznam_('Fotky jsou povolené. Složky na Google Disku:\n' + slozky.join('\n'));
 }
@@ -33,13 +34,17 @@ function menuSetup() {
 }
 
 /**
- * Založí chybějící listy a sloupce, doplní výchozí nastavení obou podniků
+ * Založí chybějící listy a sloupce, podniky a moduly skladu (jen když chybí), doplní výchozí nastavení podniků
  * a pokud ještě není žádný admin, založí prvního (jméno přes dialog nebo parametr; PIN si nastaví při prvním
  * přihlášení – `pinAdmina` jen pro testy). Spouštět lze opakovaně – nic existujícího nepřepíše.
  */
 function setup(jmenoAdmina, pinAdmina) {
   sZamkem_(function () {
     zalozListy_();
+    // Podniky před nastavením: výchozí podniky se poznají podle řádků STA v Nastaveni (CS2), nová tabulka jen DEK.
+    doplnPodniky_();
+    doplnModuly_();
+    vymazCacheSkladu_();
     doplnNastaveni_();
     doplnOpravneni_();
   });
@@ -103,17 +108,18 @@ function zalozListy_() {
   });
 }
 
-/** Doplní řádky nastavení, které pro podnik ještě chybí (existující hodnoty nemění). */
+/** Doplní řádky nastavení, které pro aktivní podniky skladu ještě chybí (existující hodnoty nemění). */
 function doplnNastaveni_() {
   const existujici = {};
   nactiList_('Nastaveni').radky.forEach(function (r) {
     existujici[text_(r.podnik) + '|' + text_(r.klic)] = true;
   });
   const nove = [];
-  Object.keys(PODNIKY).forEach(function (podnik) {
+  podnikySkladu_().forEach(function (p) {
+    const podnik = p.kod;
     VYCHOZI_NASTAVENI.forEach(function (n) {
       if (existujici[podnik + '|' + n[0]]) return;
-      nove.push({ podnik: podnik, klic: n[0], hodnota: podnik === 'DEK' ? n[2] : n[3], popis: n[1] });
+      nove.push({ podnik: podnik, klic: n[0], hodnota: podnik === 'STA' ? n[3] : n[2], popis: n[1] });
     });
   });
   pridejRadky_('Nastaveni', nove);

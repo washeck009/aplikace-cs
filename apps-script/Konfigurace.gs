@@ -1,13 +1,24 @@
 /**
- * Konfigurace – podniky, role, listy a jejich sloupce, výchozí nastavení.
+ * Konfigurace – role, oprávnění, moduly, listy a jejich sloupce, výchozí nastavení.
+ * Kód je pro všechny sklady stejný; co se liší (podniky, zapnuté moduly), je v listech tabulky skladu
+ * (Podniky, Moduly – mění jen vlastník přímo v tabulce, viz Sklad.gs).
  * Repo je veřejné: žádné PINy, e-maily, ID tabulek ani složek sem nepatří.
  */
 
-// Kódy podniků (sloupec `podnik` v každém listu) a jejich názvy.
-const PODNIKY = {
-  DEK: 'Stavebniny DEK',
-  STA: 'Stachema'
+// Podniky, které setup zakládá do listu Podniky (kód = sloupec `podnik` v ostatních listech). Každý sklad má DEK;
+// STA jen sklad, kde pro něj už jsou řádky v Nastaveni (CS2). Další podniky přidá vlastník přímo do listu.
+const VYCHOZI_PODNIKY = {
+  DEK: { nazev: 'Stavebniny DEK', barva: '#d6001c', barva_text: '#ffffff', poradi: 1 },
+  STA: { nazev: 'Stachema', barva: '#005ca9', barva_text: '#ffffff', poradi: 2 }
 };
+
+// Moduly aplikace (dlaždice). Zapínají se po skladech v listu Moduly – jen vlastník v tabulce, ne v aplikaci.
+// Akce modulu nesou v mapaAkci_() klíč `modul`; přihlášení, účet, správa uživatelů a oprávnění jsou vždy zapnuté.
+// Nový modul přidá řádek sem (setup ho doplní do listu jako vypnutý, když `vychozi` není true).
+const MODULY_SKLADU = [
+  { modul: 'expirace', popis: 'Kontrola expirací (čtečka + řízení, importy, nastavení podniků)', vychozi: true }
+];
+const CACHE_SKLADU_S = 300; // podniky a moduly z listů – změna v tabulce platí hned (onEdit), jinak do 5 minut
 
 // Role a jejich úroveň. Co která role smí, určují oprávnění (MODULY_OPRAVNENI, list Opravneni) – úroveň se
 // používá jen pro „přihlášen“ a pro to, že účty adminů spravuje jen admin.
@@ -19,28 +30,30 @@ const ROLE_UROVEN = {
 };
 
 /**
- * Oprávnění po modulech: [klíč, název, popis, výchozí role (kromě admina – ten má vždy vše)].
+ * Oprávnění po skupinách: [klíč, název, popis, výchozí role (kromě admina – ten má vždy vše), modul skladu].
  * Server kontroluje u každé akce oprávnění (mapaAkci_ v Api.gs), ne pevnou roli; hodnoty se nastavují v listu
  * Opravneni / ve Správě → Oprávnění. **Nový modul jen přidá svou skupinu sem** a u svých akcí uvede klíč –
  * list Opravneni (setup, a do té doby výchozí hodnoty) i matice ve Správě se doplní samy.
+ * Oprávnění s modulem (5. prvek) platí, jen když je modul ve skladu zapnutý; bez modulu = vždy (správa).
  */
 const MODULY_OPRAVNENI = [
   { modul: 'Expirace – čtečka', opravneni: [
     ['kontrola', 'Kontrola lokací', 'skenování lokací, potvrzení / změny / nové zboží, fotky',
-      ['skladnik', 'vedouci', 'manazer']],
+      ['skladnik', 'vedouci', 'manazer'], 'expirace'],
     ['vydano', 'Vydáno / Zlikvidováno', 'obrazovka Blíží se expirace – označit zboží jako vydané nebo zlikvidované',
-      ['skladnik', 'vedouci', 'manazer']],
-    ['moje_ukoly', 'Moje úkoly', 'úkoly pro mě a pro „kdokoliv“ na čtečce', ['skladnik', 'vedouci', 'manazer']]
+      ['skladnik', 'vedouci', 'manazer'], 'expirace'],
+    ['moje_ukoly', 'Moje úkoly', 'úkoly pro mě a pro „kdokoliv“ na čtečce', ['skladnik', 'vedouci', 'manazer'], 'expirace']
   ] },
   { modul: 'Expirace – řízení', opravneni: [
-    ['prehledy', 'Přehledy', 'přehled podniku (pokrytí, kontroly, pásma, FEFO) a úkoly s plněním ke čtení', ['vedouci', 'manazer']],
-    ['zaznamy', 'Záznamy a export', 'tabulka záznamů, export do Excelu, log kontrol', ['vedouci', 'manazer']],
-    ['ukoly_zadavani', 'Zadávání a rušení úkolů', 'nový úkol, zrušení úkolu', ['manazer']]
+    ['prehledy', 'Přehledy', 'přehled podniku (pokrytí, kontroly, pásma, FEFO) a úkoly s plněním ke čtení', ['vedouci', 'manazer'],
+      'expirace'],
+    ['zaznamy', 'Záznamy a export', 'tabulka záznamů, export do Excelu, log kontrol', ['vedouci', 'manazer'], 'expirace'],
+    ['ukoly_zadavani', 'Zadávání a rušení úkolů', 'nový úkol, zrušení úkolu', ['manazer'], 'expirace']
   ] },
   { modul: 'Správa', opravneni: [
     ['sprava_uzivatelu', 'Správa uživatelů', 'založit uživatele, role, aktivní, reset PINu (účty adminů jen admin)', ['manazer']],
-    ['importy', 'Importy a číselník', 'import číselníku, lokací a stavu lokací; položky k doplnění', []],
-    ['nastaveni', 'Nastavení podniků', 'pásma, cíle, plánovač, příjemci reportu', []]
+    ['importy', 'Importy a číselník', 'import číselníku, lokací a stavu lokací; položky k doplnění', [], 'expirace'],
+    ['nastaveni', 'Nastavení podniků', 'pásma, cíle, plánovač, příjemci reportu', [], 'expirace']
   ] }
 ];
 
@@ -121,6 +134,9 @@ const LISTY = {
   Ukoly: ['id', 'podnik', 'typ', 'komu', 'lokace', 'polozka', 'termin', 'popis', 'stav', 'zadal', 'zadano', 'splneno', 'splnil',
     'hotove_lokace'],
   Nastaveni: ['podnik', 'klic', 'hodnota', 'popis'],
+  // Podniky skladu (CS2: DEK + STA, ostatní sklady DEK) a zapnuté moduly – mění jen vlastník přímo v tabulce.
+  Podniky: ['kod', 'nazev', 'barva', 'barva_text', 'poradi', 'aktivni'],
+  Moduly: ['modul', 'zapnuto', 'popis'],
   // Matice oprávnění: řádek = klíč oprávnění, sloupce rolí TRUE/FALSE (admin vždy TRUE). Doplní setup podle MODULY_OPRAVNENI.
   Opravneni: ['klic', 'modul', 'nazev', 'skladnik', 'vedouci', 'manazer', 'admin'],
   // Log změn ve správě (oprávnění): kdo, kdy, co.
@@ -139,7 +155,9 @@ const TEXTOVE_SLOUPCE = {
   Zaznamy: ['id', 'lokace', 'ean', 'cislo_polozky', 'expirace_text'],
   Kontroly: ['id', 'lokace', 'id_zaznamu', 'id_ukolu', 'id_davky'],
   Ukoly: ['id', 'lokace', 'polozka', 'hotove_lokace'],
-  Import_stav_lokaci: ['lokace', 'cislo_polozky']
+  Import_stav_lokaci: ['lokace', 'cislo_polozky'],
+  Podniky: ['kod', 'barva', 'barva_text'],
+  Moduly: ['modul']
 };
 
 // Sloupce s datem a časem (jen formát zobrazení v tabulce).
@@ -157,7 +175,8 @@ const DATUMOVE_SLOUPCE_BEZ_CASU = {
   Ukoly: ['termin']
 };
 
-// Výchozí nastavení: [klíč, popis, hodnota DEK, hodnota STA]. Setup doplní jen chybějící řádky.
+// Výchozí nastavení: [klíč, popis, hodnota DEK, hodnota STA]. Setup doplní jen chybějící řádky – pro každý aktivní
+// podnik skladu; podnik jiný než DEK a STA dostane hodnoty DEK.
 const VYCHOZI_NASTAVENI = [
   ['hranice_cervena', 'Červené pásmo (Expiruje brzy): max. dní do expirace', 90, 180],
   ['hranice_zluta', 'Žluté pásmo (Pozor): max. dní do expirace', 180, 360],

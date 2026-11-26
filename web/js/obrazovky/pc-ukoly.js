@@ -4,7 +4,7 @@
 import { volej } from '../api.js';
 import { ma } from '../opravneni.js';
 import { napojPrepinacPodniku, overOpravneni, pcRam, prepinacPodniku } from '../pc.js';
-import { PODNIKY } from '../podniky.js';
+import { nazevPodniku } from '../podniky.js';
 import { dialog, esc, toast } from '../ui.js';
 import { zvolenyPodnik } from '../uloziste.js';
 
@@ -18,7 +18,7 @@ export async function zobrazPcUkoly(koren, relace) {
   if (!overOpravneni(koren, relace, 'ukoly', 'Úkoly')) return;
   const cislo = ++vykresleni;
   const podnik = zvolenyPodnik();
-  const nazev = PODNIKY.find((p) => p.kod === podnik)?.nazev || podnik;
+  const nazev = nazevPodniku(podnik);
   pcRam(koren, relace, 'ukoly', `${prepinacPodniku(podnik)}
     <h1>Úkoly – ${esc(nazev)}</h1>
     <div class="sub">Ruční úkoly zadává, kdo má oprávnění „Zadávání a rušení úkolů“. Plánovač přidává úkoly každé ráno sám.

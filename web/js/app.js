@@ -1,11 +1,14 @@
-// Start aplikace: výběr obrazovky podle adresy (#/...), kontrola přihlášení, offline fronta, service worker.
+// Start aplikace: sklad (odkaz ?sklad=, převod dat z 0.4.x), výběr obrazovky podle adresy (#/...), kontrola
+// přihlášení, moduly skladu, offline fronta, service worker.
 import { probudServer, volej } from './api.js';
 import { obnovDiagnostiku } from './diagnostika.js';
 import { odesliFrontu } from './fronta.js';
 import { odpojSkener } from './skener.js';
+import { aktualniSklad, infoSkladu, modulZapnut, pripravUlozeni, skladZOdkazu, ulozSklad } from './sklad.js';
 import { relace, ulozDnesZapocteno, ulozRelaci } from './uloziste.js';
 import { aktualizujIkonuFronty, nastavBarvuPodniku, prejdi, toast } from './ui.js';
 import { vychoziObrazovkaRizeni } from './pc.js';
+import { HASH_VYBERU, zmenSklad, zobrazVyberSkladu } from './obrazovky/vyber-skladu.js';
 import { zobrazPrihlaseni } from './obrazovky/prihlaseni.js';
 import { zobrazRozcestnik } from './obrazovky/rozcestnik.js';
 import { zobrazExpiraceDomu } from './obrazovky/expirace-domu.js';
@@ -34,6 +37,10 @@ const OBRAZOVKY = {
   '#/pc/importy': zobrazPcImporty
 };
 
+// Obrazovky modulů skladu – s vypnutým modulem (list Moduly) se nezobrazí. Obrazovky řízení hlídá ma() v pc.js.
+const MODUL_OBRAZOVKY = [['#/expirace', 'expirace']];
+const modulObrazovky = (hash) => MODUL_OBRAZOVKY.find(([zacatek]) => hash === zacatek || hash.startsWith(zacatek + '/'))?.[1];
+
 function vykresli() {
   const koren = document.getElementById('app');
   const r = relace();
@@ -43,9 +50,17 @@ function vykresli() {
   document.body.classList.toggle('pc-rezim', !!r && location.hash.startsWith('#/pc'));
   // Barvu podniku si nastaví obrazovky modulu Expirace (hlavička / PC rám); jinde výchozí.
   nastavBarvuPodniku(null);
-  if (!r) {
+  if (!aktualniSklad() || location.hash === HASH_VYBERU) {
+    zobrazVyberSkladu(koren);
+  } else if (!r) {
     zobrazPrihlaseni(koren);
   } else {
+    const modul = modulObrazovky(location.hash);
+    if (modul && !modulZapnut(modul)) {
+      toast('Tato část aplikace je v tomto skladu vypnutá.');
+      prejdi('#/');
+      return;
+    }
     (OBRAZOVKY[location.hash] || zobrazRozcestnik)(koren, r);
     // Po přihlášení mohou odejít položky, které čekaly na tohoto uživatele.
     odesliFrontu();
@@ -75,10 +90,22 @@ window.addEventListener('cs:davka-odeslana', (e) => {
   if (location.hash === '#/expirace' || location.hash === '#/expirace/ukoly') vykresli();
 });
 
+// Sklad: data z verze do 0.4.5 patří CS2 (čtečka nemusí vybírat znovu); odkaz ?sklad=<kod> zvolí sklad.
+pripravUlozeni();
+const odkaz = skladZOdkazu();
+let zmenaZOdkazu = null;
+if (odkaz && odkaz.sklad && odkaz.sklad.kod !== aktualniSklad()?.kod) {
+  // Bez zvoleného skladu rovnou; jinak běžná změna skladu (hlídá neodeslanou frontu) – až po vykreslení.
+  if (!aktualniSklad()) ulozSklad(odkaz.sklad.kod);
+  else zmenaZOdkazu = odkaz.sklad.kod;
+}
+
 obnovDiagnostiku();
 // Probudit Apps Script hned při otevření (i na přihlašovací obrazovce) – než uživatel zadá PIN, je připravený.
 probudServer();
 vykresli();
+if (odkaz && !odkaz.sklad) toast(`Odkaz na neznámý sklad „${odkaz.kod}“ – zkontroluj odkaz.`);
+if (zmenaZOdkazu) zmenSklad(zmenaZOdkazu);
 
 // Po delší nečinnosti (aplikace na pozadí) server zase usne – při návratu ho probudit dopředu.
 const PROBUDIT_PO_MS = 5 * 60 * 1000;
@@ -88,13 +115,19 @@ document.addEventListener('visibilitychange', () => {
   else if (skryto && Date.now() - skryto > PROBUDIT_PO_MS) probudServer();
 });
 
-// Ověření přihlášení na serveru (účet mohl být deaktivován, role nebo oprávnění změněny). Bez signálu se nic neděje.
-if (relace()) {
+// Ověření přihlášení na serveru (účet mohl být deaktivován, role, oprávnění, podniky nebo moduly skladu změněny).
+// Bez signálu se nic neděje.
+if (relace() && !zmenaZOdkazu) {
+  const predtim = JSON.stringify(infoSkladu());
   volej('ja').then((ja) => {
     const r = relace();
     const opravneni = ja.opravneni || r?.opravneni;
+    const zmenaSkladu = JSON.stringify(infoSkladu()) !== predtim; // volej('ja') uložil podniky a moduly
     if (r && (r.role !== ja.role || JSON.stringify(r.opravneni) !== JSON.stringify(opravneni))) {
       ulozRelaci({ ...r, role: ja.role, opravneni });
+      vykresli();
+    } else if (zmenaSkladu && !location.hash.startsWith('#/expirace/kontrola')) {
+      // Kontrolu lokace nepřekreslovat (rozpracovaná lokace) – změna se projeví při dalším přechodu.
       vykresli();
     }
   }).catch(() => {});

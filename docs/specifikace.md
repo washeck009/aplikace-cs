@@ -8,8 +8,32 @@ Verze 1.0 (2026-10-29). Vzhled a tok obrazovek: `docs/maketa.html` (odsouhlaseno
   které lokace a kdo kontroloval, a mohou zadávat úkoly.
 - Počet kontrol po pracovnících a týdnech slouží jako podklad pro hodnocení vedoucích.
 
+## 1a. Sklady (od verze 0.5.0, etapa 6)
+- Aplikaci používá **víc skladů** firmy (CS2 + 2–3 další). Funkce jsou pro všechny stejné, liší se jen data.
+  **Data skladů jsou úplně oddělená** – každý sklad má vlastní Google tabulku a vlastní Apps Script (stejný kód,
+  vše pod jedním Gmailem aplikace); frontend je jeden. V datech není sloupec „sklad“.
+- Seznam skladů je ve `web/config.js` (`SKLADY`: kód, krátký název, URL API). Sklad se zvolí odkazem
+  `…/aplikace-cs/?sklad=<kód>` nebo při prvním spuštění obrazovkou *Ve kterém skladu pracuješ?* (jen při víc skladech).
+  Volba se pamatuje v zařízení, název skladu je v hlavičce přihlášení a rozcestníku.
+- Vše uložené v zařízení je po skladech (přihlášení, poslední jméno, cache dat podniků, offline fronta). Položka fronty
+  nese kód skladu a odejde vždy na API svého skladu.
+- **Změnit sklad** jde jen z přihlašovací obrazovky (a jen při víc skladech) nebo odkazem `?sklad=`; znamená odhlášení
+  a smazání dat starého skladu v zařízení. Dokud jsou ve frontě neodeslané změny aktuálního skladu, změna nejde
+  („Nejdřív se připoj k síti a počkej, až se fronta odešle“); výjimka jen po dvojím potvrzení *Zahodit neodeslané
+  a změnit sklad* s počtem zahazovaných položek (zapíše se do diagnostiky).
+- Každý sklad má **svého admina** (role `admin`) – spravuje uživatele, oprávnění a nastavení svého skladu. Kód,
+  nasazení, podniky a moduly mění **jen vlastník** (v tabulce a v repu; z aplikace nic z toho nejde).
+- **Moduly po skladech:** list `Moduly` (`modul`, `zapnuto`, `popis`) – mění jen vlastník (menu *Aplikace CS → Moduly
+  skladu*). Vypnutý modul: dlaždice, obrazovky i jeho oprávnění ve Správě zmizí a server jeho akce odmítne. Dnes modul
+  `expirace` (čtečka + řízení, importy, nastavení podniků); přihlášení, účet, správa uživatelů a oprávnění jsou vždy.
+- Čtečky CS2 po přechodu na 0.5.0 fungují bez nového výběru skladu (data v zařízení bez skladu patří CS2).
+
 ## 2. Podniky a pásma
-Dva podniky, stejné funkce, oddělená data (sloupec `podnik` v každém listu): kódy `DEK` (Stavebniny DEK), `STA` (Stachema).
+Podniky skladu jsou v listu **`Podniky`** (`kod`, `nazev`, `barva`, `barva_text`, `poradi`, `aktivni`) – mění jen vlastník
+v tabulce. **CS2 hlídá dva podniky** – `DEK` (Stavebniny DEK) a `STA` (Stachema), **ostatní sklady jen `DEK`**.
+Podniky mají stejné funkce, oddělená data (sloupec `podnik` v každém listu). Sklad s jedním podnikem nemá přepínač
+podniků. Setup naplní prázdný list: tabulka s řádky `STA` v `Nastaveni` (CS2) DEK + STA, nová tabulka jen DEK;
+nastavení (pásma, cíle, plánovač) doplní pro každý aktivní podnik.
 
 | Podnik | Červená (Expiruje brzy) | Žlutá (Pozor) |
 |---|---|---|
@@ -109,7 +133,11 @@ report_prijemci (e-maily), planovac_dni_bez_kontroly (výchozí 60), planovac_ce
 planovac_max_lokaci_ukol (20), planovac_naskladneno_zapnuto (TRUE), planovac_naskladneno_dni (14), slozka_fotky_id.
 
 **Opravneni**: klic, modul, nazev, skladnik, vedouci, manazer, admin (TRUE/FALSE; řádek = oprávnění, admin vždy TRUE).
-Změna přímo v listu se projeví nejpozději za 5 minut (cache), změna ve Správě hned.
+Změna přímo v listu i ve Správě se projeví hned (bez spouštěče `onEdit` nejpozději za 5 minut).
+
+**Podniky** (od 0.5.0): kod, nazev, barva, barva_text, poradi, aktivni – podniky skladu (viz kap. 2).
+
+**Moduly** (od 0.5.0): modul, zapnuto (TRUE/FALSE), popis – moduly skladu (viz kap. 1a). Změna platí hned.
 
 **Log_spravy**: cas, uzivatel, akce, detail – změny ve správě (zatím oprávnění: kdo, kdy, co).
 

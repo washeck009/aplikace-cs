@@ -22,7 +22,7 @@ function akceFotoNahraj_(data, uzivatel) {
   if (existujici.hasNext()) return { url: existujici.next().getUrl() };
 
   const soubor = slozka.createFile(Utilities.newBlob(Utilities.base64Decode(base64), 'image/jpeg', nazev));
-  soubor.setDescription(PODNIKY[podnik] + ' · lokace ' + lokace + ' · EAN ' + ean + ' · ' + uzivatel.jmeno);
+  soubor.setDescription(nazevPodniku_(podnik) + ' · lokace ' + lokace + ' · EAN ' + ean + ' · ' + uzivatel.jmeno);
   try {
     soubor.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
   } catch (e) {
@@ -47,7 +47,7 @@ function slozkaFotek_(podnik) {
     // Mezitím ji mohl založit jiný požadavek.
     if (radek && text_(radek.hodnota)) return otevriSlozku_(text_(radek.hodnota), podnik);
 
-    const slozka = DriveApp.createFolder('Aplikace CS – fotky – ' + PODNIKY[podnik]);
+    const slozka = DriveApp.createFolder('Aplikace CS – fotky – ' + nazevPodniku_(podnik));
     if (radek) {
       upravRadek_('Nastaveni', radek._radek, { hodnota: slozka.getId() });
     } else {
@@ -62,6 +62,6 @@ function otevriSlozku_(id, podnik) {
   try {
     return DriveApp.getFolderById(id);
   } catch (e) {
-    throw chyba_('Složka na fotky (' + PODNIKY[podnik] + ') nejde otevřít – zkontroluj slozka_fotky_id v listu Nastaveni.');
+    throw chyba_('Složka na fotky (' + nazevPodniku_(podnik) + ') nejde otevřít – zkontroluj slozka_fotky_id v listu Nastaveni.');
   }
 }

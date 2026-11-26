@@ -6,17 +6,26 @@
 
 const KLIC_CACHE_OPRAVNENI = 'opravneni';
 
-/** Všechna oprávnění z registru: [{klic, nazev, popis, modul, vychozi: {role: bool}}]. */
+/**
+ * Všechna oprávnění z registru: [{klic, nazev, popis, modul, modul_skladu, vychozi: {role: bool}}].
+ * `modul` = skupina v matici, `modul_skladu` = modul z listu Moduly, bez kterého oprávnění neplatí (null = vždy).
+ */
 function seznamOpravneni_() {
   const vysledek = [];
   MODULY_OPRAVNENI.forEach(function (m) {
     m.opravneni.forEach(function (o) {
       const vychozi = {};
       ROLE_OPRAVNENI.forEach(function (r) { vychozi[r] = r === 'admin' || o[3].indexOf(r) >= 0; });
-      vysledek.push({ klic: o[0], nazev: o[1], popis: o[2], modul: m.modul, vychozi: vychozi });
+      vysledek.push({ klic: o[0], nazev: o[1], popis: o[2], modul: m.modul, modul_skladu: o[4] || null, vychozi: vychozi });
     });
   });
   return vysledek;
+}
+
+/** Oprávnění, jejichž modul je ve skladu zapnutý (ta se posílají klientovi a ukazují ve Správě → Oprávnění). */
+function zapnutaOpravneni_() {
+  const moduly = zapnuteModuly_();
+  return seznamOpravneni_().filter(function (o) { return !o.modul_skladu || moduly.indexOf(o.modul_skladu) >= 0; });
 }
 
 /**
@@ -47,11 +56,11 @@ function nactiOpravneni_() {
   return matice;
 }
 
-/** Seznam klíčů oprávnění, které má role (neznámá role žádné). */
+/** Seznam klíčů oprávnění, které má role (neznámá role žádné) – bez oprávnění vypnutých modulů skladu. */
 function opravneniRole_(role) {
   const radek = nactiOpravneni_()[role];
   if (!radek) return [];
-  return Object.keys(radek).filter(function (k) { return radek[k]; });
+  return zapnutaOpravneni_().map(function (o) { return o.klic; }).filter(function (k) { return radek[k]; });
 }
 
 /** Má přihlášený uživatel aspoň jedno z oprávnění (klíč nebo pole klíčů)? Admin vždy. */
@@ -101,11 +110,11 @@ function zapisLogSpravy_(uzivatel, akce, detail) {
 
 /* ---------- Akce API (jen admin) ---------- */
 
-/** Matice oprávnění po modulech + posledních 10 změn z logu. */
+/** Matice oprávnění po modulech (bez vypnutých modulů skladu) + posledních 10 změn z logu. */
 function akceOpravneniNacti_() {
   const matice = nactiOpravneni_();
   const moduly = [];
-  seznamOpravneni_().forEach(function (o) {
+  zapnutaOpravneni_().forEach(function (o) {
     let m = moduly.filter(function (x) { return x.modul === o.modul; })[0];
     if (!m) moduly.push(m = { modul: o.modul, opravneni: [] });
     const hodnoty = {};
@@ -127,10 +136,15 @@ function akceOpravneniNacti_() {
  * a zapíše do Log_spravy kdo, kdy a co změnil.
  */
 function akceOpravneniUloz_(data, uzivatel) {
-  const hodnoty = data.hodnoty || {};
+  const vse = data.hodnoty || {};
   const znamy = {};
   seznamOpravneni_().forEach(function (o) { znamy[o.klic] = o; });
-  Object.keys(hodnoty).forEach(function (k) { if (!znamy[k]) throw chyba_('Neznámé oprávnění: ' + k); });
+  Object.keys(vse).forEach(function (k) { if (!znamy[k]) throw chyba_('Neznámé oprávnění: ' + k); });
+  // Oprávnění vypnutého modulu se ve Správě neukazují a nemění (starší aplikace je může poslat – přeskočí se).
+  const zapnuta = {};
+  zapnutaOpravneni_().forEach(function (o) { zapnuta[o.klic] = true; });
+  const hodnoty = {};
+  Object.keys(vse).forEach(function (k) { if (zapnuta[k]) hodnoty[k] = vse[k]; });
 
   return sZamkem_(function () {
     zajistiListOpravneni_();

@@ -3,8 +3,10 @@
 // Seznam jmen (i s tím, kdo má PIN) se pamatuje v zařízení – ukáže se hned a na pozadí se obnoví.
 import { volej } from '../api.js';
 import { chybaNovehoPinu } from '../pin.js';
+import { aktualniSklad, viceSkladu } from '../sklad.js';
 import { posledniJmeno, ulozenySeznamUzivatelu, ulozPosledniJmeno, ulozRelaci, ulozSeznamUzivatelu } from '../uloziste.js';
 import { esc, hlavicka, prejdi } from '../ui.js';
+import { HASH_VYBERU } from './vyber-skladu.js';
 
 const KLAVESY = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '⌫', '0', 'OK'];
 const PROBOUZENI_MS = 2500; // po této době čekání na server hláška „server se probouzí“
@@ -83,9 +85,14 @@ function vyber(jmeno) {
 }
 
 function vykresli() {
-  koren.innerHTML = hlavicka('Aplikace CS – přihlášení')
-    + `<main class="ph-body">${stav.vybrane ? krokPin() : krokJmeno()}</main>`;
+  const sklad = aktualniSklad();
+  // Změnit sklad jen na přihlašovací obrazovce a jen když je skladů víc (změna = odhlášení, viz vyber-skladu.js).
+  const zmenaSkladu = viceSkladu() && !stav.overuji
+    ? `<p class="hint pata-skladu">Sklad <b>${esc(sklad?.nazev)}</b> · <button class="odkaz" data-zmenit-sklad>Změnit sklad</button></p>` : '';
+  koren.innerHTML = hlavicka('Aplikace CS – přihlášení', { podtitul: sklad ? `Sklad ${sklad.nazev}` : '' })
+    + `<main class="ph-body">${stav.vybrane ? krokPin() : krokJmeno()}${zmenaSkladu}</main>`;
 
+  koren.querySelector('[data-zmenit-sklad]')?.addEventListener('click', () => prejdi(HASH_VYBERU));
   koren.querySelectorAll('[data-jmeno]').forEach((b) => b.addEventListener('click', () => vyber(b.dataset.jmeno)));
   koren.querySelector('[data-znovu]')?.addEventListener('click', () => {
     stav.jmena = null;

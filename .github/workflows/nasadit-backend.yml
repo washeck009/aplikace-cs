@@ -1,0 +1,55 @@
+# Nasazení backendu (apps-script/) do Apps Scriptů skladů přes clasp – spouští se jen ručně (Actions → Nasadit backend
+# → Run workflow) z větve main. Každý sklad: clasp push → clasp deploy --deploymentId (nová verze, stejná URL).
+# Přihlášení clasp je v Secret CLASPRC_JSON, seznam skladů (kod, scriptId, deploymentId) v Secret SKLADY_JSON –
+# nic z toho není v repu ani v logu. Návod: README → Nasazení backendu.
+name: Nasadit backend
+
+on:
+  workflow_dispatch:
+    inputs:
+      sklad:
+        description: 'Kód skladu (např. cs2), nebo „vse“ = všechny sklady ze SKLADY_JSON'
+        required: true
+        default: 'cs2'
+        type: string
+      zkouska:
+        description: 'Zkouška – jen ověřit přístup a vypsat, co by se udělalo (nic se nenahraje)'
+        required: true
+        default: true
+        type: boolean
+
+# Jen čtení repa – workflow nic nezapisuje do GitHubu.
+permissions:
+  contents: read
+
+# Dvě nasazení najednou by se mohla přepsat.
+concurrency:
+  group: nasadit-backend
+  cancel-in-progress: false
+
+jobs:
+  nasadit:
+    name: Nasadit Apps Script
+    # Jen z větve main tohoto repa (ne z forků; workflow_dispatch nespustí pull request).
+    if: github.ref == 'refs/heads/main' && github.repository == 'washeck009/aplikace-cs'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Instalace clasp 2.4.2
+        run: |
+          node --version
+          npm install --global --no-audit --no-fund @google/clasp@2.4.2
+          clasp --version
+
+      - name: Nasazení
+        env:
+          # Secrets a vstupy jen přes proměnné prostředí (nikdy přímo do skriptu) – skript je nevypisuje.
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          SKLADY_JSON: ${{ secrets.SKLADY_JSON }}
+          VSTUP_SKLAD: ${{ inputs.sklad }}
+          VSTUP_ZKOUSKA: ${{ inputs.zkouska }}
+        run: bash .github/scripts/nasadit-backend.sh

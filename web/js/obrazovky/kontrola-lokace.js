@@ -8,7 +8,7 @@ import {
 } from '../expirace.js';
 import { vyfotit } from '../fotky.js';
 import { obsahFronty, pridejDoFronty } from '../fronta.js';
-import { PODNIKY } from '../podniky.js';
+import { nazevPodniku as nazevPodnikuKodu } from '../podniky.js';
 import { pripravSkener, skryjSkener, zobrazSkener } from '../skener.js';
 import { dialog, esc, hlavicka, napojHlavicku, prejdi, toast } from '../ui.js';
 import { zvolenyPodnik } from '../uloziste.js';
@@ -28,7 +28,7 @@ let cekajiciUkol = null;
 let cekajiciLokace = null;
 
 const aktivni = () => location.hash === HASH && koren;
-const nazevPodniku = () => PODNIKY.find((p) => p.kod === s.podnik)?.nazev || s.podnik;
+const nazevPodniku = () => nazevPodnikuKodu(s.podnik);
 const nastaveni = () => s.zaklad?.nastaveni;
 
 /** Moje úkoly → Začít/pokračovat: kontrola nabídne zbývající lokace úkolu. */
