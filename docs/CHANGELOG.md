@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.1 – 2026-12-04 – Trvalý zámek účtu jen ze zaregistrovaného zařízení
+
+### Opraveno
+- Požadavek bez platného tokenu zařízení (možný jen při vypnutém `vyzadovat_zarizeni`) už nezamkne účet do resetu
+  adminem: série zámků se z něj zastaví na 2. stupni (1 hodina). Trvalý zámek (3. série) vznikne jen z platného
+  zaregistrovaného zařízení. Jinak by kdokoliv z internetu, kdo zná jméno, mohl cizí účet zamknout natrvalo.
+  Zámek bez zařízení je v `Log_chyb` označený „bez zaregistrovaného zařízení“.
+
 ## 0.6.0 – 2026-12-04 – Zabezpečení přihlášení (etapa 7)
 
 ### Přidáno

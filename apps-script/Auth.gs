@@ -118,7 +118,9 @@ function pinSedi_(u, pin) {
 
 /**
  * Započítá chybný PIN (volat pod zámkem) – po ZAMEK_POKUSU zamkne účet: 1. série na 10 min, 2. na 1 h, 3. do resetu
- * adminem. Každý zámek do Log_chyb (jméno a zařízení, nikdy PIN). Vždy vyhodí chybu pro uživatele.
+ * adminem. Trvalý zámek (3. série) jen z platného zaregistrovaného zařízení (od 0.6.1): požadavek bez něj (možný jen
+ * při vypnutém vyžadování) se zastaví na 2. stupni – kdokoliv z internetu by jinak mohl zamknout cizí účet natrvalo.
+ * Každý zámek do Log_chyb (jméno a zařízení, nikdy PIN). Vždy vyhodí chybu pro uživatele.
  */
 function zapocitejChybnyPin_(u, zarizeni) {
   const pokusy = (Number(u.chybne_pokusy) || 0) + 1;
@@ -126,8 +128,10 @@ function zapocitejChybnyPin_(u, zarizeni) {
     upravUzivatele_(u, { chybne_pokusy: pokusy });
     throw chyba_('Špatný PIN. Zbývá pokusů: ' + (ZAMEK_POKUSU - pokusy) + '.', 'PIN');
   }
-  const serie = (Number(u.serie_zamku) || 0) + 1;
-  const kde = zarizeni ? ' (zařízení „' + zarizeni.nazev + '“)' : '';
+  let serie = (Number(u.serie_zamku) || 0) + 1;
+  if (!zarizeni && serie >= ZAMEK_DO_RESETU) serie = ZAMEK_DO_RESETU - 1;
+  const kde = zarizeni ? ' (zařízení „' + zarizeni.nazev + '“)'
+    : ' (bez zaregistrovaného zařízení – trvalý zámek jen ze zaregistrovaného)';
   if (serie >= ZAMEK_DO_RESETU) {
     upravUzivatele_(u, { chybne_pokusy: 0, zamceno_do: '', serie_zamku: ZAMEK_DO_RESETU });
     zapisUdalost_('zámek účtu', 'Účet „' + text_(u.jmeno) + '“ zamčen do resetu adminem – ' + serie + '. série chybných PINů'
