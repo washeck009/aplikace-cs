@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.6.0 – 2026-12-04 – Zabezpečení přihlášení (etapa 7)
+
+### Přidáno
+- **Registrace zařízení:** nový list `Zarizeni` (token jen jako SHA-256 hash). Registrační kód (6 znaků bez 0/O/1/I,
+  15 minut, jedno použití, jen v CacheService) vygeneruje ve *Správě → Zařízení* kdo má nové oprávnění
+  **Registrace zařízení** (výchozí manažer a admin), záložně vlastník v menu tabulky *Registrační kód zařízení*.
+  Neregistrované zařízení ukáže obrazovku **Registrace zařízení**; offline fronta se nemaže a odešle se po registraci.
+- **Vyžadování registrace** (`vyzadovat_zarizeni`, Nastaveni podnik `SKLAD`, výchozí vypnuto): zapnuté = bez platného
+  tokenu zařízení projde jen `ping` a registrace (kód `ZARIZENI`). Zapíná admin ve *Správě → Zařízení* (jen ze
+  zaregistrovaného zařízení).
+- **Přechod bez výpadku:** při vypnutém vyžadování se zařízení po přihlášení v aplikaci 0.6.0 zaregistruje samo
+  („Jméno – datum“, poznámka „automaticky při přechodu“).
+- **Limit chybných PINů na zařízení** (napříč účty, `limit_chybnych_pinu_zarizeni`, výchozí 20/h): překročení zablokuje
+  na hodinu jen přihlašování na tom zařízení (`ZARIZENI_BLOKOVANO`); kdo je přihlášený, pracuje dál. Odblokuje se samo
+  po hodině nebo ho odblokuje admin, který vidí chybné PINy (čas, účet).
+- *Správa → Zařízení*: seznam (název, registroval, kdy, naposledy, stav), nový registrační kód, upozornění na
+  zablokovaná zařízení a zamčené účty; jen admin: přejmenovat, odblokovat, vyřadit, vyžadování a limit.
+- Menu tabulky *Zkontrolovat sdílení* a kontrola v `setup()`: varuje, když tabulka nebo složka fotek nemá přístup
+  „Omezený“ nebo je sdílená s někým dalším (nic nemění).
+
+### Změněno
+- **PIN s pepřem:** hash `HMAC-SHA256(sůl + ':' + PIN, pepř)`, pepř `pin_pepr` jen ve Script Properties (založí setup).
+  Starý hash se přepočítá při přihlášení (`pin_verze` 2). Bez pepře srozumitelná chyba `PEPR`.
+- **Zámek účtu v sériích** (`serie_zamku`): 5 chyb → 10 min, další série → 1 h, třetí → do resetu adminem (manažer ho
+  neodemkne). Úspěšné přihlášení sérii vynuluje. Zámky a blokace zařízení do `Log_chyb` (bez PINu).
+- **Okno 24 h na nastavení PINu** po založení uživatele i resetu (`pin_nastavit_do`); potom „Čas na nastavení PINu
+  vypršel, požádej o nový reset“. Setup dá okno 24 h i stávajícím účtům bez PINu. Ve *Správě → Uživatelé* je vidět,
+  kdy a na jakém zařízení si uživatel PIN nastavil.
+- Nové sloupce `Uzivatele`: `serie_zamku`, `pin_verze`, `pin_nastavit_do`, `pin_nastaven`, `pin_zarizeni` (zápis je
+  doplní sám i bez setupu).
+
 ## 0.5.1 – 2026-11-26 – Šarže zboží
 
 ### Přidáno

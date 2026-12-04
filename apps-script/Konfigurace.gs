@@ -52,6 +52,8 @@ const MODULY_OPRAVNENI = [
   ] },
   { modul: 'Správa', opravneni: [
     ['sprava_uzivatelu', 'Správa uživatelů', 'založit uživatele, role, aktivní, reset PINu (účty adminů jen admin)', ['manazer']],
+    ['zarizeni_registrace', 'Registrace zařízení', 'registrační kód pro novou čtečku / PC a seznam zařízení '
+      + '(blokovat, odblokovat a vyřadit smí jen admin)', ['manazer']],
     ['importy', 'Importy a číselník', 'import číselníku, lokací a stavu lokací; položky k doplnění', [], 'expirace'],
     ['nastaveni', 'Nastavení podniků', 'pásma, cíle, plánovač, příjemci reportu', [], 'expirace']
   ] }
@@ -72,9 +74,30 @@ const KOD_ZBOZI_ZNAKY = /^[A-Z0-9][A-Z0-9._\/-]{0,39}$/;
 // (H2-ZASOBNIK, P0-NEJAKE MISTO) se při importu založí jako neaktivní – admin je může zapnout.
 const LOKACE_REGALOVA = /^[HP]\d+-[A-Z0-9]{1,3}-\d+(-[A-Z0-9]{1,3})?$/;
 
-// Zámek účtu po chybných PINech.
+// Zámek účtu po chybných PINech: série ZAMEK_POKUSU chyb → 1. zámek 10 min, 2. zámek 1 h, 3. zámek do resetu adminem
+// (sloupec serie_zamku; úspěšné přihlášení sérii vynuluje).
 const ZAMEK_POKUSU = 5;
 const ZAMEK_MINUT = 10;
+const ZAMEK_SERIE_MINUT = [10, 60];
+const ZAMEK_DO_RESETU = 3;
+
+// Zabezpečení (etapa 7): registrace zařízení, limit chybných PINů na zařízení, PIN s pepřem.
+const PODNIK_SKLAD = 'SKLAD'; // řádky Nastaveni pro celý sklad (ne pro podnik)
+// [klíč, popis, výchozí hodnota] – nastavení celého skladu; mění admin ve Správě → Zařízení nebo vlastník v tabulce.
+const NASTAVENI_SKLADU = [
+  ['vyzadovat_zarizeni', 'Vyžadovat registraci zařízení (TRUE/FALSE) – bez registrace se nikdo nepřihlásí', false],
+  ['limit_chybnych_pinu_zarizeni', 'Víc chybných PINů za hodinu z jednoho zařízení zablokuje na něm přihlášení na 1 hodinu', 20]
+];
+const BLOKACE_ZARIZENI_MIN = 60;
+const KOD_ZNAKY = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'; // 32 znaků bez zaměnitelných 0/O, 1/I
+const KOD_DELKA = 6;
+const KOD_PLATNOST_S = 900; // 15 minut
+const PREFIX_KODU = 'regkod_';
+const MAX_SPATNYCH_KODU_HODINA = 30; // brzda proti hádání registračních kódů (celý sklad)
+const NAPOSLEDY_INTERVAL_MS = 3600000; // sloupec Zarizeni.naposledy se zapisuje nejvýš 1× za hodinu
+const MAX_ZAZNAMU_POKUSU = 30; // posledních N chybných PINů zařízení (čas + účet) pro admina
+const PIN_OKNO_H = 24; // na nastavení PINu po založení / resetu
+const VLASTNOST_PEPR = 'pin_pepr'; // Script Properties – nikdy v tabulce ani v repu
 
 // Klíč tokenu ve Script Properties = prefix + SHA-256 tokenu (samotný token se neukládá).
 const PREFIX_TOKENU = 'token_';
@@ -121,7 +144,13 @@ const POZNAMKA_BLIZI_SE = 'Blíží se expirace';
 
 // Listy a jejich sloupce. Pořadí slouží jen pro založení – kód vždy čte podle názvů.
 const LISTY = {
-  Uzivatele: ['id', 'jmeno', 'role', 'pin_hash', 'pin_salt', 'aktivni', 'chybne_pokusy', 'zamceno_do'],
+  // Od 0.6.0: serie_zamku (0–3), pin_verze (prázdné/1 = SHA-256 se solí, 2 = HMAC s pepřem), pin_nastavit_do (okno 24 h
+  // po založení / resetu), pin_nastaven (kdy si PIN nastavil), pin_zarizeni (na jakém zařízení).
+  Uzivatele: ['id', 'jmeno', 'role', 'pin_hash', 'pin_salt', 'aktivni', 'chybne_pokusy', 'zamceno_do', 'serie_zamku',
+    'pin_verze', 'pin_nastavit_do', 'pin_nastaven', 'pin_zarizeni'],
+  // Zaregistrovaná zařízení (etapa 7): token jen jako SHA-256 hash; pokusy = posledních N chybných PINů (JSON [čas, účet]).
+  Zarizeni: ['id', 'nazev', 'token_hash', 'aktivni', 'registroval', 'registrovano', 'naposledy', 'chybne_piny', 'blokovano_do',
+    'poznamka', 'pokusy'],
   Polozky: ['podnik', 'ean', 'cislo_polozky', 'nazev', 'aktivni', 'zdroj', 'k_doplneni'],
   Lokace: ['podnik', 'kod', 'hala', 'rada', 'sloupec', 'nosnik', 'zona', 'aktivni', 'k_overeni'],
   // sarze = šarže zboží (od 0.5.1, nepovinná; text velkými písmeny) – součást klíče záznamu, jen evidence pro report.
@@ -150,7 +179,8 @@ const LISTY = {
 
 // Sloupce, které musí zůstat textem (úvodní nuly, MM/RR, kódy lokací) – jinak z nich tabulka udělá číslo či datum.
 const TEXTOVE_SLOUPCE = {
-  Uzivatele: ['id', 'jmeno', 'pin_hash', 'pin_salt'],
+  Uzivatele: ['id', 'jmeno', 'pin_hash', 'pin_salt', 'pin_zarizeni'],
+  Zarizeni: ['id', 'nazev', 'token_hash', 'registroval', 'poznamka', 'pokusy'],
   Polozky: ['ean', 'cislo_polozky'],
   Lokace: ['kod', 'hala', 'rada', 'sloupec', 'nosnik'],
   Zaznamy: ['id', 'lokace', 'ean', 'cislo_polozky', 'expirace_text', 'sarze'],
@@ -163,7 +193,8 @@ const TEXTOVE_SLOUPCE = {
 
 // Sloupce s datem a časem (jen formát zobrazení v tabulce).
 const DATUMOVE_SLOUPCE = {
-  Uzivatele: ['zamceno_do'],
+  Uzivatele: ['zamceno_do', 'pin_nastavit_do', 'pin_nastaven'],
+  Zarizeni: ['registrovano', 'naposledy', 'blokovano_do'],
   Zaznamy: ['zalozeno', 'overeno', 'zmeneno'],
   Kontroly: ['cas'],
   Ukoly: ['zadano', 'splneno'],

@@ -35,9 +35,10 @@ administrátor (vlastník projektu). Skladníci **nemají žádné firemní ani 
 - **Skenování:** řídí se závaznými pravidly v sekci *Skenování na čtečkách Urovo* níže.
 - Komunikace frontend → Apps Script: `fetch` POST s `Content-Type: text/plain` (kvůli CORS bez preflightu), tělo JSON
   `{action, token, data}`, odpověď JSON `{ok, data | error}`.
-- **Bezpečnost:** PIN se ukládá jen jako hash se solí (SHA-256, `Utilities.computeDigest`). Po přihlášení dostane klient
-  náhodný token s platností do konce dne (CacheService / PropertiesService). Každá akce ověřuje token a roli na serveru.
-  Po 5 chybných PINech zámek účtu na 10 minut.
+- **Bezpečnost:** PIN se ukládá jen jako hash se solí a pepřem (od 0.6.0 `HMAC-SHA256(sůl + ':' + PIN, pepř)`,
+  sloupec `pin_verze` = 2; starý SHA-256 = verze 1 se převede při přihlášení). Po přihlášení dostane klient náhodný
+  token s platností do konce dne (Script Properties). Každá akce ověřuje token a oprávnění na serveru.
+  Zámek účtu po 5 chybných PINech v sériích 10 min → 1 h → do resetu adminem. Podrobně: *Zabezpečení přihlášení* níže.
   **PIN si nastavuje jen sám uživatel** (první přihlášení „Nastav si PIN“, Můj účet → Změnit PIN). Uživatelé se zakládají
   jen se jménem a rolí, reset PINu = smazání PINu. Nikde negeneruj, nezobrazuj ani neposílej PIN jiným lidem
   a triviální PINy (stejné číslice, řady) odmítej na serveru (`overNovyPin_`) i v klientu (`web/js/pin.js`).
@@ -107,6 +108,30 @@ administrátor (vlastník projektu). Skladníci **nemají žádné firemní ani 
 7. **Nasazení backendu** jen workflow *Nasadit backend* (ručně, z `main`; clasp 2.4.2 na runneru) nebo ručně v editoru.
    `scriptId`, `deploymentId` a přihlášení clasp jsou jen v GitHub Secrets (`SKLADY_JSON`, `CLASPRC_JSON`) – nikdy do
    repa ani do logu. Na firemním PC se nic neinstaluje (Node.js nejde – chybí práva správce).
+
+## Zabezpečení přihlášení (závazné – rozhodnutí vlastníka z etapy 7, verze 0.6.0)
+API je „Přístup: kdokoliv“ a jeho adresa je ve veřejném repu – přihlašovací akce může volat kdokoliv z internetu.
+1. **Registrace zařízení:** při `vyzadovat_zarizeni` = TRUE (Nastaveni, podnik `SKLAD`) projde jen požadavek s platným
+   tokenem zařízení (pole `zarizeni` vedle `token`). Token je náhodný (64 hex), v listu `Zarizeni` **jen jako SHA-256 hash**,
+   v klientu po skladech (`cs.<sklad>.zarizeni`). Registrační kódy (6 znaků bez 0/O/1/I, 15 min, jedno použití) jen
+   v `CacheService`. Token, kód ani PIN nikdy do tabulky, logu, `Log_chyb` ani repa.
+2. **Každá nová akce API: rozhodni, jestli smí bez zařízení.** Výchozí je ne; `bezZarizeni: true` mají jen `ping`
+   a `zarizeni.registruj`. Akce přihlášení (`uzivatele.seznam`, `login`, `login.info`, `pin.nastav`) mají
+   `prihlasovaci: true` – zablokované zařízení je odmítne, ostatní akce s platným přihlášením fungují dál.
+3. **Limit chybných PINů na zařízení** (napříč účty, `limit_chybnych_pinu_zarizeni`, výchozí 20/h): víc chyb za hodinu
+   zablokuje **jen nová přihlášení na tom zařízení** na 1 hodinu – rozdělaná práce a fronta se nesmí přerušit.
+   Odblokovat, vyřadit, přejmenovat zařízení a zapnout vyžadování smí **jen admin** (`role: 'admin'`); kód vygeneruje
+   oprávnění `zarizeni_registrace` (výchozí manažer). Chybné PINy počítej pod zámkem jen při chybě.
+4. **Zámek účtu po sériích** (`serie_zamku`): 10 min → 1 h → do resetu; 3. sérii odemkne jen admin (Správa) nebo
+   vlastník (menu tabulky). Každý zámek a blokace zařízení do `Log_chyb` (jméno, zařízení, čas – bez PINu).
+5. **Pepř** (`pin_pepr`) je jen ve Script Properties (každý sklad vlastní, založí ho `setup()`). Nikdy ho nemaž ani
+   nepřepisuj – všechny PINy verze 2 by přestaly platit. Bez pepře musí přihlášení skončit srozumitelnou chybou `PEPR`.
+6. **Okno 24 h na nastavení PINu** (`pin_nastavit_do`) po založení uživatele i resetu (Správa i menu tabulky);
+   `pin.nastav` jen ze zaregistrovaného zařízení (při zapnutém vyžadování). Ukládej `pin_nastaven` a `pin_zarizeni`.
+   PIN si dál nastavuje jen uživatel sám – žádné generované PINy ani aktivační kódy pro uživatele.
+7. **Přechod:** dokud je vyžadování vypnuté, server po úspěšném přihlášení na neregistrovaném zařízení zařízení
+   zaregistruje sám – jen když o to klient požádá (`registrovat_zarizeni: true`, aplikace 0.6.0+). Nová pole jen přidávat.
+8. `setup()` a menu *Zkontrolovat sdílení* hlídají, že tabulka a složky fotek nejsou sdílené (nic samy nemění).
 
 ## Skenování na čtečkách Urovo (závazné – ověřeno na Urovo DT66, verze 0.2.3)
 Hardwarový skener posílá kód **přes IME (commitText)**, ne jako stisky kláves. Každé z pravidel níže vzniklo z chyby,

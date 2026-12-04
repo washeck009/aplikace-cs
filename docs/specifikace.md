@@ -56,9 +56,25 @@ nastavení (pásma, cíle, plánovač) doplní pro každý aktivní podnik.
     přihlášení si uživatel nastaví nový. Kdo není admin, spravuje jen účty pod adminem (admina nezaloží, nezmění,
     neresetuje).
   - **Triviální PINy jsou zakázané:** všechny číslice stejné (1111) a vzestupné / sestupné řady (0123, 1234, 4321, 9876).
-  - Dokud účet nemá PIN, může si ho nastavit kdokoliv, kdo vybere jeho jméno – nový uživatel / uživatel po resetu
-    si má PIN nastavit hned.
-  *(Upřesněno vlastníkem, verze 0.4.1.)*
+  - Dokud účet nemá PIN, může si ho nastavit kdokoliv, kdo vybere jeho jméno na zaregistrovaném zařízení – nový
+    uživatel / uživatel po resetu si má PIN nastavit hned, **nejpozději do 24 hodin** (pak „Čas na nastavení PINu vypršel,
+    požádej o nový reset“). Ve Správě je vidět, kdy a na jakém zařízení si PIN nastavil.
+  *(Upřesněno vlastníkem, verze 0.4.1; okno 24 h verze 0.6.0.)*
+- **Zabezpečení přihlášení** *(etapa 7, verze 0.6.0 – rozhodnutí vlastníka)*:
+  - **Registrace zařízení:** přihlásit se jde jen ze zařízení (čtečka, prohlížeč na PC), které někdo oprávněný
+    zaregistroval – registračním kódem ze *Správy → Zařízení* (oprávnění *Registrace zařízení*, výchozí manažer a admin;
+    6 znaků bez 0/O/1/I, platí 15 minut a jednou). Platí, když je zapnuté `vyzadovat_zarizeni` (Nastaveni, podnik `SKLAD`,
+    zapíná admin). Neregistrované zařízení nedostane ani seznam jmen.
+  - **Přechod:** při vypnutém vyžadování se zařízení po přihlášení zaregistruje samo; admin seznam zkontroluje, nepoznaná
+    zařízení vyřadí a vyžadování zapne.
+  - **Limit chybných PINů na zařízení** napříč účty (`limit_chybnych_pinu_zarizeni`, výchozí 20 za hodinu): překročení
+    zablokuje **jen nová přihlášení na tom zařízení** na 1 hodinu; kdo je přihlášený, pracuje dál (fronta se odešle).
+    Odblokuje se samo po hodině, nebo ho odblokuje **jen admin** (vidí chybné PINy: čas a účet).
+  - **Zámek účtu:** 5 chybných PINů → 10 minut, další série → 1 hodina, třetí → zamčeno do resetu adminem.
+    Úspěšné přihlášení sérii vynuluje.
+  - **PIN s pepřem:** hash `HMAC-SHA256(sůl + ':' + PIN, pepř)`; pepř je jen ve Script Properties skriptu skladu –
+    z listu `Uzivatele` PIN nejde zjistit. Starší hash se převede při příštím přihlášení.
+  - PIN zůstává **4místný pro všechny role** (rozhodnutí vlastníka 2026-12-04).
 - Role: **skladník**, **vedoucí**, **manažer**, **admin**. Co která role smí, určují **oprávnění nastavitelná
   v aplikaci** (*Správa → Oprávnění*, jen admin; list `Opravneni`). **Admin má vždy vše** – jeho sloupec se nedá měnit.
   Server kontroluje u každé akce oprávnění (ne pevnou roli); klient podle seznamu oprávnění jen skrývá dlaždice
@@ -73,6 +89,7 @@ nastavení (pásma, cíle, plánovač) doplní pro každý aktivní podnik.
   | Záznamy a export (`zaznamy`) | tabulka záznamů, export .xlsx, log kontrol | vedoucí, manažer |
   | Zadávání a rušení úkolů (`ukoly_zadavani`) | nový úkol, zrušení | manažer |
   | Správa uživatelů (`sprava_uzivatelu`) | založit, role, aktivní, reset PINu (účty adminů jen admin) | manažer |
+  | Registrace zařízení (`zarizeni_registrace`) | registrační kód, seznam zařízení (blokace, vyřazení jen admin) | manažer |
   | Importy a číselník (`importy`) | importy, položky k doplnění | jen admin |
   | Nastavení podniků (`nastaveni`) | pásma, cíle, plánovač, příjemci reportu | jen admin |
 
@@ -87,7 +104,12 @@ Každý list má v 1. řádku hlavičku. ID = krátký náhodný řetězec (nap�
 Datumy jako datum/čas tabulky, časové pásmo Europe/Prague.
 
 **Uzivatele**: id, jmeno, role (skladnik/vedouci/manazer/admin), pin_hash, pin_salt, aktivni (TRUE/FALSE),
-chybne_pokusy, zamceno_do.
+chybne_pokusy, zamceno_do, serie_zamku (0–3, od 0.6.0), pin_verze (prázdné/1 = SHA-256 se solí, 2 = HMAC s pepřem),
+pin_nastavit_do (okno na nastavení PINu), pin_nastaven (kdy), pin_zarizeni (na jakém zařízení).
+
+**Zarizeni** (od 0.6.0): id, nazev, token_hash (SHA-256 tokenu – token se nikde neukládá), aktivni, registroval,
+registrovano, naposledy (zapisuje se nejvýš 1× za hodinu), chybne_piny (za poslední hodinu), blokovano_do, poznamka,
+pokusy (posledních 30 chybných PINů: čas + účet, bez PINu).
 
 **Polozky** (číselník): podnik, ean, cislo_polozky, nazev, aktivni, zdroj (import/rucni), k_doplneni (TRUE/FALSE).
 Sloupec `ean` je v aplikaci **„Čárový kód“** – nejen EAN: i interní čárové kódy DEK (`DEK` + číslice, např.
@@ -137,6 +159,8 @@ report_prijemci (e-maily), planovac_dni_bez_kontroly (výchozí 60), planovac_ce
 planovac_max_lokaci_ukol (20), planovac_naskladneno_zapnuto (TRUE), planovac_naskladneno_dni (14), slozka_fotky_id,
 sarze_pole (od 0.5.1; TRUE/FALSE – pole Šarže na čtečce; setup: STA = TRUE, DEK = FALSE; při FALSE se pole nezobrazuje,
 data se nemažou; nastavitelné ve Správě → Nastavení podniku).
+Řádky s podnikem **`SKLAD`** (od 0.6.0) platí pro celý sklad: vyzadovat_zarizeni (FALSE), limit_chybnych_pinu_zarizeni
+(20) – mění admin ve Správě → Zařízení nebo vlastník v tabulce.
 
 **Opravneni**: klic, modul, nazev, skladnik, vedouci, manazer, admin (TRUE/FALSE; řádek = oprávnění, admin vždy TRUE).
 Změna přímo v listu i ve Správě se projeví hned (bez spouštěče `onEdit` nejpozději za 5 minut).

@@ -44,8 +44,14 @@ async function nactiJmena() {
     if (stav.vybrane && !najdi(stav.vybrane)) stav.vybrane = null;
     else if (stav.vybrane && !stav.overuji && !stav.pin && !stav.prvniPin) zjistiPin({ prekreslit: false });
   } catch (e) {
-    // S uloženým seznamem se dá pokračovat – přihlášení samo řekne, co je se serverem.
-    if (!stav.jmena) stav.chybaSeznamu = e.message;
+    // Neregistrované zařízení: aplikace už ukazuje registraci (app.js) – přihlášení se nesmí překreslit přes ni.
+    if (e.kod === 'ZARIZENI') {
+      koren = null;
+      return;
+    }
+    // S uloženým seznamem se dá pokračovat – přihlášení samo řekne, co je se serverem. Zablokované zařízení
+    // (limit chybných PINů) ukáže hlášku hned.
+    if (!stav.jmena || e.kod === 'ZARIZENI_BLOKOVANO') stav.chybaSeznamu = e.message;
   }
   if (koren && !stav.overuji && (JSON.stringify(stav.jmena) !== predtim || stav.chybaSeznamu || !stav.vybrane)) vykresli();
 }
@@ -67,7 +73,11 @@ async function zjistiPin({ prekreslit = true } = {}) {
     const info = await volej('login.info', { jmeno }, { token: '' });
     if (stav.vybrane !== jmeno) return;
     stav.rezim = info.pin_nastaven ? 'pin' : 'nastav';
-  } catch {
+  } catch (e) {
+    if (e.kod === 'ZARIZENI') {
+      koren = null; // aplikace ukazuje registraci zařízení
+      return;
+    }
     if (stav.vybrane !== jmeno) return;
     stav.rezim = 'pin';
   }
@@ -191,11 +201,13 @@ function nastavPin() {
     vykresli();
     return;
   }
-  odesli('pin.nastav', { jmeno: stav.vybrane, pin: stav.pin });
+  odesli('pin.nastav', { jmeno: stav.vybrane, pin: stav.pin, registrovat_zarizeni: true });
 }
 
+// registrovat_zarizeni: při přechodu (vyžadování vypnuté) server nezaregistrované zařízení zaregistruje sám
+// a vrátí token – api.js ho uloží.
 async function prihlas() {
-  await odesli('login', { jmeno: stav.vybrane, pin: stav.pin });
+  await odesli('login', { jmeno: stav.vybrane, pin: stav.pin, registrovat_zarizeni: true });
 }
 
 /** Login / nastavení PINu → uložit přihlášení a na rozcestník. Chybu ukáže pod tečkami. */
@@ -219,6 +231,14 @@ async function odesli(akce, data) {
     prejdi('#/');
     return;
   } catch (e) {
+    if (e.kod === 'ZARIZENI') {
+      // Aplikace přepnula na registraci zařízení – nepřekreslovat přes ni.
+      clearTimeout(probouzeni);
+      stav.overuji = false;
+      stav.pin = '';
+      koren = null;
+      return;
+    }
     stav.pin = '';
     stav.zprava = e.message;
     stav.chybaPinu = true;

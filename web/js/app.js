@@ -10,6 +10,7 @@ import { aktualizujIkonuFronty, nastavBarvuPodniku, prejdi, toast } from './ui.j
 import { vychoziObrazovkaRizeni } from './pc.js';
 import { HASH_VYBERU, zmenSklad, zobrazVyberSkladu } from './obrazovky/vyber-skladu.js';
 import { zobrazPrihlaseni } from './obrazovky/prihlaseni.js';
+import { zobrazRegistraci } from './obrazovky/registrace.js';
 import { zobrazRozcestnik } from './obrazovky/rozcestnik.js';
 import { zobrazExpiraceDomu } from './obrazovky/expirace-domu.js';
 import { zobrazKontroluLokace } from './obrazovky/kontrola-lokace.js';
@@ -41,6 +42,9 @@ const OBRAZOVKY = {
 const MODUL_OBRAZOVKY = [['#/expirace', 'expirace']];
 const modulObrazovky = (hash) => MODUL_OBRAZOVKY.find(([zacatek]) => hash === zacatek || hash.startsWith(zacatek + '/'))?.[1];
 
+// Server odpověděl ZARIZENI (zařízení není zaregistrované / je vyřazené) → obrazovka registrace s jeho hláškou.
+let registraceZarizeni = null;
+
 function vykresli() {
   const koren = document.getElementById('app');
   const r = relace();
@@ -52,6 +56,14 @@ function vykresli() {
   nastavBarvuPodniku(null);
   if (!aktualniSklad() || location.hash === HASH_VYBERU) {
     zobrazVyberSkladu(koren);
+  } else if (registraceZarizeni !== null) {
+    zobrazRegistraci(koren, {
+      duvod: registraceZarizeni,
+      hotovo: () => {
+        registraceZarizeni = null;
+        vykresli();
+      }
+    });
   } else if (!r) {
     zobrazPrihlaseni(koren);
   } else {
@@ -75,6 +87,11 @@ window.addEventListener('cs:odhlaseno', (e) => {
   vykresli();
 });
 window.addEventListener('cs:fronta', (e) => aktualizujIkonuFronty(e.detail));
+window.addEventListener('cs:zarizeni', (e) => {
+  const prvni = registraceZarizeni === null;
+  registraceZarizeni = e.detail || '';
+  if (prvni) vykresli();
+});
 
 // Dávka z kontroly lokace dorazila na server – souhrn a nový dnešní počet.
 window.addEventListener('cs:davka-odeslana', (e) => {

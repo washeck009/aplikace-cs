@@ -11,7 +11,7 @@ export const OPRAVNENI_OBRAZOVEK = {
   prehled: ['prehledy'],
   ukoly: ['prehledy', 'ukoly_zadavani'],
   zaznamy: ['zaznamy'],
-  sprava: ['sprava_uzivatelu', 'nastaveni', 'importy'], // Oprávnění (záložka) jen admin
+  sprava: ['sprava_uzivatelu', 'nastaveni', 'importy', 'zarizeni_registrace'], // Oprávnění (záložka) jen admin
   importy: ['importy']
 };
 

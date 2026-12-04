@@ -32,4 +32,5 @@ export function ma(...klice) {
 }
 
 /** Oprávnění, která otevírají řízení (PC část). */
-export const OPRAVNENI_RIZENI = ['prehledy', 'zaznamy', 'ukoly_zadavani', 'sprava_uzivatelu', 'importy', 'nastaveni'];
+export const OPRAVNENI_RIZENI = ['prehledy', 'zaznamy', 'ukoly_zadavani', 'sprava_uzivatelu', 'importy', 'nastaveni',
+  'zarizeni_registrace'];

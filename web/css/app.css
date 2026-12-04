@@ -353,3 +353,9 @@ ul.zmeny li { margin-bottom: 6px; }
 .diagnostika button.on { background: var(--grn); }
 .diag-radek { margin-top: 4px; }
 .toast.on { opacity: 1; }
+
+/* Registrace zařízení (etapa 7) */
+.registrace-kod { text-transform: uppercase; letter-spacing: 6px; text-align: center; font-weight: 700; }
+.registracni-kod { font-size: 34px; font-weight: 800; letter-spacing: 8px; text-align: center; padding: 14px; margin-top: 12px;
+  background: var(--pri2); border-radius: 10px; font-family: ui-monospace, Consolas, monospace; }
+tr.neaktivni td { opacity: .55; }

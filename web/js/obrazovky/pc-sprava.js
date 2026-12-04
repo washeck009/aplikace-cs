@@ -1,6 +1,7 @@
 // Řízení – Správa (kap. 6.4), záložky podle oprávnění: Uživatelé (sprava_uzivatelu – přidat jen jméno a roli, role,
 // aktivní, reset PINu; PIN si každý nastaví sám; účty adminů jen admin), Nastavení podniku (nastaveni),
-// Položky k doplnění (importy), Oprávnění (jen admin – matice role × oprávnění). Importy mají vlastní obrazovku.
+// Položky k doplnění (importy), Zařízení (zarizeni_registrace – registrační kódy, seznam; blokace, vyřazení
+// a vyžadování registrace jen admin), Oprávnění (jen admin – matice role × oprávnění). Importy mají vlastní obrazovku.
 import { volej } from '../api.js';
 import { ma } from '../opravneni.js';
 import { datumCas, jeAdmin, napojPrepinacPodniku, overOpravneni, pcRam, prepinacPodniku } from '../pc.js';
@@ -14,6 +15,7 @@ const ZALOZKY = [
   ['uzivatele', 'Uživatelé', () => ma('sprava_uzivatelu'), false],
   ['nastaveni', 'Nastavení podniku', () => ma('nastaveni'), true],
   ['polozky', 'Položky k doplnění', () => ma('importy'), true],
+  ['zarizeni', 'Zařízení', () => ma('zarizeni_registrace'), false],
   ['opravneni', 'Oprávnění', jeAdmin, false]
 ];
 const ROLE = ['skladnik', 'vedouci', 'manazer', 'admin'];
@@ -43,6 +45,7 @@ export async function zobrazPcSprava(koren, relace) {
     if (zalozka === 'uzivatele') await uzivatele(obsah, aktualni, znovu);
     else if (zalozka === 'nastaveni') await nastaveni(obsah, podnik, aktualni);
     else if (zalozka === 'polozky') await polozky(obsah, podnik, aktualni, znovu);
+    else if (zalozka === 'zarizeni') await zarizeni(obsah, aktualni, znovu);
     else await opravneni(obsah, aktualni, znovu);
   } catch (e) {
     if (e.kod !== 'TOKEN' && aktualni()) obsah.innerHTML = `<div class="chyba">${esc(e.message)}</div>`;
@@ -56,16 +59,27 @@ async function uzivatele(obsah, aktualni, znovu) {
   const data = await volej('sprava.uzivatele');
   if (!aktualni()) return;
   const nabidka = data.role_k_prirazeni || ROLE;
+  const admin = jeAdmin();
   const radek = (u) => {
     const lze = u.muze_spravovat !== false;
+    const zamceno = u.zamceno_do || u.zamceno_do_resetu;
+    // Zámek po 3. sérii chybných PINů odemkne (resetem) jen admin.
+    const lzeReset = lze && (!u.zamceno_do_resetu || admin);
+    const okno = u.pin_nastavit_do ? new Date(u.pin_nastavit_do) : null;
+    const stavPinu = u.pin_nastaven
+      ? `<span class="pill g">ano</span>${u.pin_nastaven_cas ? `<div class="hint">${datumCas(u.pin_nastaven_cas)}${u.pin_zarizeni ? ` · ${esc(u.pin_zarizeni)}` : ''}</div>` : ''}${
+        u.pin_verze === 1 ? '<div class="hint">starý hash – převede se při přihlášení</div>' : ''}`
+      : okno && okno < new Date() ? '<span class="pill r">ne – čas vypršel</span><div class="hint">resetuj PIN znovu</div>'
+        : `<span class="pill y">ne – nastaví si</span>${okno ? `<div class="hint">do ${datumCas(u.pin_nastavit_do)}</div>` : ''}`;
     return `<tr data-id="${esc(u.id)}">
       <td><b>${esc(u.jmeno)}</b>${u.id === data.ja ? ' <span class="hint">(ty)</span>' : ''}
-        ${u.zamceno_do ? `<div class="chyba-text">zamčeno do ${datumCas(u.zamceno_do)}</div>` : ''}</td>
+        ${u.zamceno_do_resetu ? `<div class="chyba-text">zamčeno do resetu${admin ? '' : ' – odemkne jen admin'}</div>`
+          : u.zamceno_do ? `<div class="chyba-text">zamčeno do ${datumCas(u.zamceno_do)}</div>` : ''}</td>
       <td>${lze ? vyberRole(u.role, nabidka.includes(u.role) ? nabidka : [...nabidka, u.role], 'data-role') : esc(NAZVY_ROLI[u.role] || u.role)}</td>
       <td><input type="checkbox" data-aktivni${u.aktivni ? ' checked' : ''}${lze ? '' : ' disabled'}></td>
-      <td>${u.pin_nastaven ? '<span class="pill g">ano</span>' : '<span class="pill y">ne – nastaví si</span>'}</td>
+      <td>${stavPinu}</td>
       <td class="akce">${lze ? `<button class="chip" data-ulozit hidden>Uložit</button>
-        ${u.pin_nastaven || u.zamceno_do ? `<button class="chip" data-reset>Resetovat PIN${u.zamceno_do ? ' + odemknout' : ''}</button>` : ''}` : ''}</td></tr>`;
+        ${lzeReset && (u.pin_nastaven || zamceno || okno) ? `<button class="chip" data-reset>Resetovat PIN${zamceno ? ' + odemknout' : ''}</button>` : ''}` : ''}</td></tr>`;
   };
   obsah.innerHTML = `<div class="grid2">
     <div class="panel"><h2>Uživatelé</h2><div class="tblw"><table>
@@ -73,7 +87,9 @@ async function uzivatele(obsah, aktualni, znovu) {
       ${data.uzivatele.map(radek).join('')}
     </table></div>
     <div class="hint">PIN si každý nastavuje sám: nový uživatel a uživatel po resetu při příštím přihlášení (vybere jméno →
-      Nastav si PIN), změna v Můj účet. Reset PINu smaže PIN a odhlásí uživatele ze všech zařízení.
+      Nastav si PIN) – do 24 hodin, potom je potřeba nový reset; změna v Můj účet. U nastaveného PINu je vidět kdy
+      a na jakém zařízení – nepoznané zařízení = resetuj PIN. Reset PINu smaže PIN a odhlásí uživatele ze všech zařízení.
+      Po 3. sérii chybných PINů zůstane účet zamčený, dokud ho admin neresetuje.
       Vypnutý uživatel se nepřihlásí. Jméno se nemění (vede se podle něj historie).</div></div>
     <div class="panel"><h2>Přidat uživatele</h2>
       <form id="novyUzivatel" autocomplete="off">
@@ -82,8 +98,8 @@ async function uzivatele(obsah, aktualni, znovu) {
         <div class="chyba" id="nChyba" hidden></div>
         <button class="btn" type="submit">Přidat uživatele</button>
       </form>
-      <div class="hint mt">Bez PINu – uživatel si ho nastaví při prvním přihlášení. Ať to udělá hned, dokud účet nemá PIN,
-        může si ho nastavit kdokoliv, kdo vybere jeho jméno.</div>
+      <div class="hint mt">Bez PINu – uživatel si ho nastaví při prvním přihlášení do 24 hodin. Ať to udělá hned:
+        dokud účet nemá PIN, může si ho na zaregistrovaném zařízení nastavit kdokoliv, kdo vybere jeho jméno.</div>
       <div class="hint mt">Co která role smí, určuje matice ve Správě → Oprávnění (nastavuje admin). Admin má vždy vše;
         účty adminů spravuje jen admin.</div></div>
   </div>`;
@@ -204,6 +220,131 @@ async function polozky(obsah, podnik, aktualni, znovu) {
       toast(e.message);
     }
   }));
+}
+
+/**
+ * Zařízení (etapa 7): nový registrační kód (oprávnění zarizeni_registrace), seznam zařízení; jen admin: vyžadování
+ * registrace a limit chybných PINů, přejmenovat, odblokovat (s výpisem chybných PINů), vyřadit.
+ */
+async function zarizeni(obsah, aktualni, znovu) {
+  const data = await volej('zarizeni.seznam');
+  if (!aktualni()) return;
+  const admin = data.admin;
+  const zablokovana = data.zarizeni.filter((z) => z.aktivni && z.blokovano_do);
+  const stav = (z) => (!z.aktivni ? '<span class="pill k">vyřazené</span>'
+    : z.blokovano_do ? `<span class="pill r">zablokované do ${datumCas(z.blokovano_do)}</span>` : '<span class="pill g">aktivní</span>');
+  const pokusy = (z) => (admin && z.pokusy?.length ? `<details class="mt"><summary>Chybné PINy (${z.pokusy.length})</summary>
+    <ul class="zmeny">${z.pokusy.slice().reverse().map((p) => `<li>${datumCas(p.cas)} · ${esc(p.ucet)}</li>`).join('')}</ul></details>` : '');
+  const akce = (z) => (!admin ? '' : `${z.aktivni ? `<button class="chip" data-prejmenovat>Přejmenovat</button>` : ''}
+    ${z.aktivni && z.blokovano_do ? '<button class="chip" data-odblokovat>Odblokovat</button>' : ''}
+    ${z.aktivni && z.id !== data.toto ? '<button class="chip" data-vyradit>Vyřadit</button>' : ''}`);
+  const upozorneni = [
+    ...zablokovana.map((z) => `Zařízení <b>${esc(z.nazev)}</b> je zablokované pro přihlášení do ${datumCas(z.blokovano_do)}
+      (${z.chybne_piny} chybných PINů za hodinu).`),
+    ...data.zamcene_ucty.map((u) => `Účet <b>${esc(u.jmeno)}</b> je ${u.do_resetu ? 'zamčený do resetu adminem' : `zamčený do ${datumCas(u.zamceno_do)}`}.`)
+  ];
+
+  obsah.innerHTML = `
+    ${upozorneni.length ? `<div class="panel"><h2>Upozornění</h2>${upozorneni.map((t) => `<div class="upozorneni">${t}</div>`).join('')}
+      <div class="hint">Chybné PINy a zámky jsou i v tabulce v listu <code>Log_chyb</code>.</div></div>` : ''}
+    <div class="grid2">
+      <div class="panel"><h2>Nový registrační kód</h2>
+        <form id="fKod" autocomplete="off">
+          <div class="field"><label for="kNazev">Název zařízení</label>
+            <input id="kNazev" name="nazev" required maxlength="60" placeholder="např. Čtečka 07, PC – jméno"></div>
+          <button class="btn" type="submit">Vygenerovat kód</button>
+        </form>
+        <div id="kVysledek"></div>
+        <div class="hint mt">Kód zadej na novém zařízení na obrazovce Registrace zařízení. Platí 15 minut a jen jednou.</div>
+      </div>
+      ${admin ? `<div class="panel"><h2>Vyžadovat registraci zařízení</h2>
+        <form id="fNastaveniZarizeni" autocomplete="off">
+          <div class="field"><label for="zVyzadovat">Přihlášení jen ze zaregistrovaných zařízení</label>
+            <select id="zVyzadovat" name="vyzadovat"><option value="FALSE"${data.nastaveni.vyzadovat ? '' : ' selected'}>vypnuto (přechod – zařízení se registrují samy)</option>
+            <option value="TRUE"${data.nastaveni.vyzadovat ? ' selected' : ''}>zapnuto</option></select></div>
+          <div class="field"><label for="zLimit">Zablokovat přihlašování na zařízení po víc než … chybných PINech za hodinu</label>
+            <input id="zLimit" name="limit" inputmode="numeric" value="${esc(data.nastaveni.limit)}"></div>
+          <div class="chyba" id="zChyba" hidden></div>
+          <button class="btn" type="submit">Uložit</button>
+        </form>
+        <div class="hint mt">Než vyžadování zapneš: zkontroluj seznam níže, nepoznaná zařízení vyřaď. Po zapnutí se neregistrované
+          zařízení nepřihlásí, nedostane seznam jmen ani nenastaví PIN. Platí jen pro tento sklad.</div></div>` : ''}
+    </div>
+    <div class="panel"><h2>Zařízení <span class="hint">(${data.zarizeni.filter((z) => z.aktivni).length} aktivních)</span></h2>
+      ${data.zarizeni.length ? `<div class="tblw"><table>
+        <tr><th>Název</th><th>Registroval</th><th>Registrováno</th><th>Naposledy</th><th>Stav</th><th></th></tr>
+        ${data.zarizeni.map((z) => `<tr data-id="${esc(z.id)}"${z.aktivni ? '' : ' class="neaktivni"'}>
+          <td><b data-nazev>${esc(z.nazev)}</b>${z.id === data.toto ? ' <span class="hint">(toto zařízení)</span>' : ''}
+            ${z.poznamka ? `<div class="hint">${esc(z.poznamka)}</div>` : ''}${pokusy(z)}</td>
+          <td>${esc(z.registroval)}</td><td>${datumCas(z.registrovano)}</td>
+          <td>${z.naposledy ? datumCas(z.naposledy) : '–'}</td><td>${stav(z)}</td>
+          <td class="akce">${akce(z)}</td></tr>`).join('')}
+      </table></div>` : '<p class="hint">Zatím žádné zařízení. Při vypnutém vyžadování se zařízení zaregistrují samy po přihlášení.</p>'}
+      ${admin ? '' : '<div class="hint mt">Odblokovat, přejmenovat a vyřadit zařízení smí jen admin.</div>'}
+    </div>`;
+
+  obsah.querySelector('#fKod').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const vysledek = obsah.querySelector('#kVysledek');
+    try {
+      const k = await volej('zarizeni.kod', { nazev: obsah.querySelector('#kNazev').value });
+      vysledek.innerHTML = `<div class="registracni-kod">${esc(k.kod)}</div>
+        <div class="hint">Pro „${esc(k.nazev)}“ · platí do ${datumCas(k.platnost_do)} (15 minut), jen jednou.</div>`;
+      obsah.querySelector('#kNazev').value = '';
+    } catch (chyba) {
+      vysledek.innerHTML = `<div class="chyba">${esc(chyba.message)}</div>`;
+    }
+  });
+
+  obsah.querySelector('#fNastaveniZarizeni')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const chyba = obsah.querySelector('#zChyba');
+    chyba.hidden = true;
+    const vyzadovat = obsah.querySelector('#zVyzadovat').value === 'TRUE';
+    if (vyzadovat && !data.nastaveni.vyzadovat) {
+      const ano = await dialog({
+        titulek: 'Zapnout vyžadování registrace?',
+        text: 'Neregistrovaná zařízení se pak nepřihlásí. Zkontroluj, že všechny čtečky a PC jsou v seznamu a nepoznaná jsou vyřazená.',
+        tlacitka: [{ text: 'Zpět', hodnota: false, trida: 'gry' }, { text: 'Zapnout', hodnota: true }]
+      });
+      if (!ano) return;
+    }
+    try {
+      await volej('zarizeni.nastaveni', { vyzadovat, limit: Number(obsah.querySelector('#zLimit').value) });
+      toast('Uloženo.');
+      znovu();
+    } catch (chybaApi) {
+      chyba.textContent = chybaApi.message;
+      chyba.hidden = false;
+    }
+  });
+
+  obsah.querySelectorAll('tr[data-id]').forEach((tr) => {
+    const id = tr.dataset.id;
+    const nazev = tr.querySelector('[data-nazev]').textContent;
+    const proved = async (akceApi, data2, hlaska) => {
+      try {
+        await volej(akceApi, { id, ...data2 });
+        toast(hlaska);
+        znovu();
+      } catch (e) {
+        toast(e.message);
+      }
+    };
+    tr.querySelector('[data-odblokovat]')?.addEventListener('click', () => proved('zarizeni.odblokuj', {}, `${nazev} odblokováno.`));
+    tr.querySelector('[data-prejmenovat]')?.addEventListener('click', () => {
+      const novy = prompt('Nový název zařízení:', nazev);
+      if (novy && novy.trim() && novy.trim() !== nazev) proved('zarizeni.prejmenuj', { nazev: novy.trim() }, 'Přejmenováno.');
+    });
+    tr.querySelector('[data-vyradit]')?.addEventListener('click', async () => {
+      const ano = await dialog({
+        titulek: `Vyřadit zařízení ${nazev}?`,
+        text: 'Zařízení se už nepřihlásí ani nic neodešle. Znovu ho jde použít jen po nové registraci kódem.',
+        tlacitka: [{ text: 'Zpět', hodnota: false, trida: 'gry' }, { text: 'Vyřadit', hodnota: true, trida: 'red' }]
+      });
+      if (ano) proved('zarizeni.vyrad', {}, `${nazev} vyřazeno.`);
+    });
+  });
 }
 
 /** Matice oprávnění (jen admin): řádky = oprávnění po modulech, sloupce = role; admin vždy vše (needitovatelné). */

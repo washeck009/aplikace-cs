@@ -14,13 +14,20 @@ const NASTAVENI_ANO_NE = ['planovac_naskladneno_zapnuto', 'sarze_pole'];
 // Kdo není admin, spravuje jen skladníky, vedoucí a manažery: admina nezaloží, nezmění ani mu neresetuje PIN.
 
 function uzivatelProKlienta_(u) {
+  const iso = function (d) { return d instanceof Date ? d.toISOString() : null; };
   return {
     id: text_(u.id),
     jmeno: text_(u.jmeno),
     role: roleUzivatele_(u),
     aktivni: jeAno_(u.aktivni, true),
     pin_nastaven: maPin_(u),
-    zamceno_do: u.zamceno_do instanceof Date && u.zamceno_do > new Date() ? u.zamceno_do.toISOString() : null
+    zamceno_do: u.zamceno_do instanceof Date && u.zamceno_do > new Date() ? u.zamceno_do.toISOString() : null,
+    // Od 0.6.0: kdy a kde si PIN nastavil (podezřelé nastavení), okno na nastavení, zámek do resetu, verze hashe.
+    zamceno_do_resetu: zamcenoDoResetu_(u),
+    pin_nastaven_cas: iso(u.pin_nastaven),
+    pin_zarizeni: text_(u.pin_zarizeni),
+    pin_nastavit_do: maPin_(u) ? null : iso(u.pin_nastavit_do),
+    pin_verze: maPin_(u) ? (Number(u.pin_verze) === 2 ? 2 : 1) : null
   };
 }
 
@@ -84,12 +91,19 @@ function akceSpravaUzivatelUloz_(data, uzivatel) {
   });
 }
 
-/** {id} → reset PINu: smaže PIN, odemkne účet, odhlásí ze všech zařízení; nový PIN si uživatel nastaví sám. */
+/**
+ * {id} → reset PINu: smaže PIN, odemkne účet, odhlásí ze všech zařízení; nový PIN si uživatel nastaví sám do 24 h.
+ * Účet zamčený do resetu (3. série chybných PINů) odemkne jen admin.
+ */
 function akceSpravaUzivatelReset_(data, uzivatel) {
   return sZamkem_(function () {
     const u = nactiList_('Uzivatele').radky.filter(function (r) { return text_(r.id) === text_(data.id); })[0];
     if (!u) throw chyba_('Uživatel neexistuje.');
     if (!muzeSpravovat_(uzivatel, roleUzivatele_(u))) throw chyba_('PIN admina může resetovat jen admin.', 'ROLE');
+    if (zamcenoDoResetu_(u) && uzivatel.role !== 'admin') {
+      throw chyba_('Účet zamčený po opakovaných chybných PINech odemkne jen admin.', 'ROLE');
+    }
+    if (zamcenoDoResetu_(u)) zapisLogSpravy_(uzivatel, 'odemčení účtu', 'reset PINu a odemčení „' + text_(u.jmeno) + '“');
     resetujPinUzivatele_(u);
     return uzivatelProKlienta_(u);
   });

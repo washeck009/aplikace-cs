@@ -50,7 +50,7 @@ function konfiguraceSkladu_() {
     moduly[m.modul] = m.modul in zListu ? jeAno_(zListu[m.modul], m.vychozi) : !!m.vychozi;
   });
 
-  const konfigurace = { podniky: podniky, moduly: moduly };
+  const konfigurace = { podniky: podniky, moduly: moduly, zarizeni: nactiNastaveniSkladu_() };
   try {
     cache.put(KLIC_CACHE_SKLADU, JSON.stringify(konfigurace), CACHE_SKLADU_S);
   } catch (e) { /* cache je jen zrychlení */ }
@@ -71,6 +71,24 @@ function vychoziPodnikySkladu_() {
     const p = VYCHOZI_PODNIKY[kod];
     return { kod: kod, nazev: p.nazev, barva: p.barva, barva_text: p.barva_text, poradi: p.poradi };
   });
+}
+
+/**
+ * Nastavení celého skladu (řádky Nastaveni s podnikem SKLAD): {vyzadovat: bool, limit: číslo}. Chybějící řádek =
+ * výchozí hodnota z NASTAVENI_SKLADU (vyžadování vypnuté, limit 20).
+ */
+function nactiNastaveniSkladu_() {
+  const n = SpreadsheetApp.getActive().getSheetByName('Nastaveni') ? nactiNastaveni_(PODNIK_SKLAD) : {};
+  const limit = Number(n.limit_chybnych_pinu_zarizeni);
+  return {
+    vyzadovat: jeAno_(n.vyzadovat_zarizeni, false),
+    limit: isFinite(limit) && limit >= 1 ? Math.round(limit) : NASTAVENI_SKLADU[1][2]
+  };
+}
+
+/** {vyzadovat, limit} z cache konfigurace skladu. */
+function nastaveniZarizeni_() {
+  return konfiguraceSkladu_().zarizeni || nactiNastaveniSkladu_();
 }
 
 /** Aktivní podniky skladu v pořadí pro aplikaci. */
@@ -155,13 +173,15 @@ function menuModuly() {
 }
 
 /**
- * Jednoduchý spouštěč při úpravě tabulky: změna v listu Podniky, Moduly nebo Opravneni platí v aplikaci hned
+ * Jednoduchý spouštěč při úpravě tabulky: změna v listu Podniky, Moduly, Nastaveni, Opravneni nebo Zarizeni platí
+ * v aplikaci hned
  * (jinak až po vypršení cache). Simple trigger – nesmí volat nic, co potřebuje autorizaci.
  */
 function onEdit(e) {
   try {
     const nazev = e && e.range ? e.range.getSheet().getName() : '';
-    if (nazev === 'Podniky' || nazev === 'Moduly') vymazCacheSkladu_();
+    if (nazev === 'Podniky' || nazev === 'Moduly' || nazev === 'Nastaveni') vymazCacheSkladu_();
     if (nazev === 'Opravneni') vymazCacheOpravneni_();
+    if (nazev === 'Zarizeni') vymazCacheZarizeni_();
   } catch (err) { /* úprava tabulky nesmí skončit chybou */ }
 }

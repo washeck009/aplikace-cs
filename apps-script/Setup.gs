@@ -9,6 +9,8 @@ function onOpen() {
     .addSeparator()
     .addItem('Přidat uživatele', 'menuPridatUzivatele')
     .addItem('Resetovat PIN / odemknout uživatele', 'menuResetovatPin')
+    .addItem('Registrační kód zařízení', 'menuRegistracniKod')
+    .addItem('Zkontrolovat sdílení', 'menuSdileni')
     .addSeparator()
     .addItem('Povolit fotky (Google Disk)', 'menuFotky')
     .addItem('Moduly skladu', 'menuModuly')
@@ -39,6 +41,7 @@ function menuSetup() {
  * přihlášení – `pinAdmina` jen pro testy). Spouštět lze opakovaně – nic existujícího nepřepíše.
  */
 function setup(jmenoAdmina, pinAdmina) {
+  const varovani = [];
   sZamkem_(function () {
     zalozListy_();
     // Podniky před nastavením: výchozí podniky se poznají podle řádků STA v Nastaveni (CS2), nová tabulka jen DEK.
@@ -47,14 +50,22 @@ function setup(jmenoAdmina, pinAdmina) {
     vymazCacheSkladu_();
     doplnNastaveni_();
     doplnOpravneni_();
+    doplnOknaPinu_();
+    try {
+      zajistiPepr_(); // klíč PINů (pin_pepr) ve Script Properties – nikdy v tabulce
+    } catch (e) {
+      varovani.push(e.message);
+    }
   });
   uklidVlastnosti_(); // prošlé tokeny a záznamy dávek ze Script Properties (do verze 0.4.4)
+  varovani.push.apply(varovani, zkontrolujSdileni_());
+  const poznamka = varovani.length ? '\n\n⚠ ' + varovani.join('\n\n⚠ ') : '';
 
   const maAdmina = nactiList_('Uzivatele').radky.some(function (u) {
     return roleUzivatele_(u) === 'admin' && jeAno_(u.aktivni, true);
   });
   if (maAdmina) {
-    oznam_('Listy a nastavení jsou v pořádku. Administrátor už existuje.');
+    oznam_('Listy a nastavení jsou v pořádku. Administrátor už existuje.' + poznamka);
     return;
   }
 
@@ -70,7 +81,63 @@ function setup(jmenoAdmina, pinAdmina) {
     return;
   }
   oznam_('Hotovo. Listy jsou založené. Administrátor „' + text_(jmenoAdmina) + '“ si PIN nastaví hned při prvním '
-    + 'přihlášení v aplikaci (vybere své jméno → Nastav si PIN) – udělej to co nejdřív.');
+    + 'přihlášení v aplikaci (vybere své jméno → Nastav si PIN) do ' + PIN_OKNO_H + ' hodin – udělej to co nejdřív.' + poznamka);
+}
+
+/**
+ * Uživatelé bez PINu ze starší verze (bez `pin_nastavit_do`) dostanou okno PIN_OKNO_H od spuštění setupu
+ * (rozhodnutí vlastníka, etapa 7). Volat pod zámkem.
+ */
+function doplnOknaPinu_() {
+  const okno = oknoNastaveniPinu_();
+  nactiList_('Uzivatele').radky.forEach(function (u) {
+    if (!maPin_(u) && !(u.pin_nastavit_do instanceof Date)) upravRadek_('Uzivatele', u._radek, { pin_nastavit_do: okno });
+  });
+}
+
+/**
+ * Kontrola sdílení (setup a menu): tabulka a složky fotek mají mít přístup „Omezený“ a žádné další editory ani čtenáře
+ * kromě vlastníka. Nic nemění – vrátí seznam varování s návodem (prázdný = v pořádku).
+ */
+function zkontrolujSdileni_() {
+  const varovani = [];
+  const zkontroluj = function (polozka, popis) {
+    const pristup = String(polozka.getSharingAccess());
+    const vlastnik = polozka.getOwner() ? polozka.getOwner().getEmail() : '';
+    const dalsi = polozka.getEditors().concat(polozka.getViewers()).map(function (x) { return x.getEmail(); })
+      .filter(function (e, i, a) { return e && e !== vlastnik && a.indexOf(e) === i; });
+    if (pristup !== String(DriveApp.Access.PRIVATE)) {
+      varovani.push(popis + ': obecný přístup je „' + pristup + '“ (kdo má odkaz). Oprav: Sdílet → Obecný přístup → Omezený.');
+    }
+    if (dalsi.length) {
+      varovani.push(popis + ': sdíleno s ' + dalsi.join(', ') + '. Oprav: Sdílet → u každého Odebrat přístup '
+        + '(správci a skladníci pracují jen přes aplikaci).');
+    }
+  };
+  try {
+    zkontroluj(DriveApp.getFileById(SpreadsheetApp.getActive().getId()), 'Tabulka');
+    nactiList_('Nastaveni').radky.forEach(function (r) {
+      if (text_(r.klic) !== 'slozka_fotky_id' || !text_(r.hodnota)) return;
+      let slozka = null;
+      try {
+        slozka = DriveApp.getFolderById(text_(r.hodnota));
+      } catch (e) {
+        return; // složka neexistuje / nejde otevřít – hlásí Fotky.gs při nahrání
+      }
+      zkontroluj(slozka, 'Složka fotek (' + nazevPodniku_(text_(r.podnik)) + ')');
+    });
+  } catch (e) {
+    varovani.push('Sdílení se nepodařilo ověřit (' + e.message + '). Spusť Aplikace CS → Povolit fotky (Google Disk) '
+      + 'a pak Zkontrolovat sdílení.');
+  }
+  return varovani;
+}
+
+/** Menu Aplikace CS → Zkontrolovat sdílení. */
+function menuSdileni() {
+  const varovani = zkontrolujSdileni_();
+  oznam_(varovani.length ? '⚠ ' + varovani.join('\n\n⚠ ')
+    : 'Sdílení je v pořádku: tabulka i složky fotek mají přístup Omezený a nikoho dalšího kromě vlastníka.');
 }
 
 /** Založí chybějící listy, doplní chybějící sloupce a nastaví formáty. */
@@ -122,6 +189,10 @@ function doplnNastaveni_() {
       nove.push({ podnik: podnik, klic: n[0], hodnota: podnik === 'STA' ? n[3] : n[2], popis: n[1] });
     });
   });
+  // Nastavení celého skladu (podnik SKLAD): vyžadování registrace zařízení, limit chybných PINů na zařízení.
+  NASTAVENI_SKLADU.forEach(function (n) {
+    if (!existujici[PODNIK_SKLAD + '|' + n[0]]) nove.push({ podnik: PODNIK_SKLAD, klic: n[0], hodnota: n[2], popis: n[1] });
+  });
   pridejRadky_('Nastaveni', nove);
 }
 
@@ -171,20 +242,27 @@ function pridejUzivatele_(jmeno, role, pin) {
   if (pin && !platnyPin_(pin)) throw new Error(CHYBA_PINU);
 
   sZamkem_(function () {
-    const existuje = nactiList_('Uzivatele').radky.some(function (u) {
+    zajistiSloupce_('Uzivatele'); // pin_verze, pin_nastavit_do… (bez nich by se hash verze 2 četl jako starý)
+    const radky = nactiList_('Uzivatele').radky;
+    const existuje = radky.some(function (u) {
       return text_(u.jmeno).toLowerCase() === jmeno.toLowerCase();
     });
     if (existuje) throw new Error('Uživatel „' + jmeno + '“ už v listu Uzivatele je. Zapomenutý PIN vyřeší Resetovat PIN.');
-    const sul = pin ? novaSul_() : '';
+    const h = pin ? hashNovehoPinu_(pin, radky) : { pin_hash: '', pin_salt: '', pin_verze: '' };
     pridejRadky_('Uzivatele', [{
       id: noveId_(),
       jmeno: jmeno,
       role: klicRole,
-      pin_hash: pin ? hashPinu_(String(pin), sul) : '',
-      pin_salt: sul,
+      pin_hash: h.pin_hash,
+      pin_salt: h.pin_salt,
+      pin_verze: h.pin_verze,
       aktivni: true,
       chybne_pokusy: 0,
-      zamceno_do: ''
+      zamceno_do: '',
+      serie_zamku: 0,
+      // PIN si nastaví sám – nejpozději do PIN_OKNO_H hodin, pak je potřeba nový reset.
+      pin_nastavit_do: pin ? '' : oknoNastaveniPinu_(),
+      pin_nastaven: pin ? new Date() : ''
     }]);
   });
 }
@@ -212,7 +290,8 @@ function menuPridatUzivatele() {
   try {
     pridejUzivatele_(jmeno, role);
     ui.alert('Hotovo', 'Uživatel „' + text_(jmeno) + '“ přidán jako ' + NAZVY_ROLI[normalizujRoli_(role)]
-      + '. PIN si nastaví sám při prvním přihlášení v aplikaci (vybere své jméno → Nastav si PIN).', ui.ButtonSet.OK);
+      + '. PIN si nastaví sám při prvním přihlášení v aplikaci (vybere své jméno → Nastav si PIN) – do ' + PIN_OKNO_H
+      + ' hodin, potom je potřeba nový reset.', ui.ButtonSet.OK);
   } catch (e) {
     ui.alert('Uživatel nebyl přidán', e.message, ui.ButtonSet.OK);
   }
@@ -237,7 +316,8 @@ function menuResetovatPin() {
   if (ano !== ui.Button.OK) return;
   try {
     resetujPin_(jmeno);
-    ui.alert('Hotovo', 'PIN uživatele „' + kdo + '“ je smazaný a účet odemčený. Při dalším přihlášení si nastaví nový PIN.',
+    ui.alert('Hotovo', 'PIN uživatele „' + kdo + '“ je smazaný a účet odemčený. Při dalším přihlášení si nastaví nový PIN – do '
+      + PIN_OKNO_H + ' hodin.',
       ui.ButtonSet.OK);
   } catch (e) {
     ui.alert('PIN nebyl resetován', e.message, ui.ButtonSet.OK);

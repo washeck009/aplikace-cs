@@ -3,7 +3,7 @@
 // Čtecí volání a přihlášení se při výpadku sítě / vypršení času jednou zopakují (Apps Script se po nečinnosti
 // probouzí i několik sekund). Doba každého volání jde do diagnostiky (událost cs:api).
 import { apiSkladu, kodSkladu, ulozInfoSkladu } from './sklad.js';
-import { relace, smazRelaci } from './uloziste.js';
+import { relace, smazRelaci, tokenZarizeni, ulozTokenZarizeni } from './uloziste.js';
 
 export class ChybaApi extends Error {
   constructor(zprava, kod) {
@@ -16,10 +16,12 @@ export class ChybaApi extends Error {
 // zopakují. Zápisy (dávky, fotky, Vydáno…) opakuje offline fronta sama a server je idempotentní.
 const BEZPECNE_OPAKOVAT = new Set(['ping', 'uzivatele.seznam', 'login', 'login.info', 'ja', 'data.zaklad', 'lokace.nacti',
   'kontroly.dnes', 'ukoly.moje', 'ukoly.seznam', 'prehled.data', 'zaznamy.seznam', 'kontroly.log', 'import.info',
-  'sprava.uzivatele', 'sprava.nastaveni', 'sprava.polozky', 'opravneni.nacti']);
+  'sprava.uzivatele', 'sprava.nastaveni', 'sprava.polozky', 'opravneni.nacti', 'zarizeni.seznam']);
 const PRODLEVA_PRED_OPAKOVANIM_MS = 1000;
 // Odpovědi s podniky a moduly skladu (server od 0.5.0) – uloží se k jeho skladu.
 const AKCE_S_INFO_SKLADU = new Set(['login', 'pin.nastav', 'ucet.pin', 'ja', 'data.zaklad']);
+// Odpovědi s tokenem zařízení (registrace kódem, automatická registrace při přechodu) – uloží se k jeho skladu.
+const AKCE_S_TOKENEM_ZARIZENI = new Set(['zarizeni.registruj', 'login', 'pin.nastav']);
 
 /** Chyba spojení (bez sítě nebo vypršel čas) – data se dají ukázat ze zařízení. */
 export const jeBezSite = (e) => e?.kod === 'SIT' || e?.kod === 'CAS';
@@ -29,7 +31,7 @@ const zmer = (action, ms, vysledek, pokus) =>
   window.dispatchEvent(new CustomEvent('cs:api', { detail: { akce: action, ms: Math.round(ms), vysledek, pokus } }));
 
 /** Jeden pokus o volání – vrátí odpověď serveru {ok, data | error, kod}, nebo vyhodí ChybaApi (síť, čas, HTTP). */
-async function pokus(url, action, data, tok, timeout) {
+async function pokus(url, action, data, tok, zarizeni, timeout) {
   if (navigator.onLine === false) {
     throw new ChybaApi('Zařízení je bez připojení (offline) – zkontroluj Wi-Fi nebo mobilní data.', 'SIT');
   }
@@ -40,7 +42,8 @@ async function pokus(url, action, data, tok, timeout) {
     r = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action, token: tok, data }),
+      // zarizeni = token zařízení (od 0.6.0); starší server pole ignoruje.
+      body: JSON.stringify({ action, token: tok, zarizeni, data }),
       signal: prerus.signal
     });
   } catch (e) {
@@ -77,12 +80,13 @@ export async function volej(action, data = {}, {
   }
   const aktualni = sklad === kodSkladu();
   const tok = token !== undefined ? token : (aktualni ? relace()?.token || '' : '');
+  const zarizeni = tokenZarizeni(sklad);
 
   let odp;
   for (let cislo = 1; ; cislo++) {
     const zacatek = performance.now();
     try {
-      odp = await pokus(url, action, data, tok, timeout);
+      odp = await pokus(url, action, data, tok, zarizeni, timeout);
       zmer(action, performance.now() - zacatek, odp.ok ? 'OK' : odp.kod, cislo);
       break;
     } catch (e) {
@@ -99,9 +103,14 @@ export async function volej(action, data = {}, {
       smazRelaci();
       window.dispatchEvent(new CustomEvent('cs:odhlaseno', { detail: odp.error }));
     }
+    // Zařízení není zaregistrované (nebo je vyřazené) – aplikace ukáže registraci; fronta zůstává.
+    if (odp.kod === 'ZARIZENI' && aktualni) {
+      window.dispatchEvent(new CustomEvent('cs:zarizeni', { detail: odp.error }));
+    }
     throw new ChybaApi(odp.error || 'Neznámá chyba.', odp.kod);
   }
   if (AKCE_S_INFO_SKLADU.has(action)) ulozInfoSkladu(odp.data, sklad);
+  if (AKCE_S_TOKENEM_ZARIZENI.has(action) && odp.data?.zarizeni?.token) ulozTokenZarizeni(odp.data.zarizeni.token, sklad);
   return odp.data;
 }
 

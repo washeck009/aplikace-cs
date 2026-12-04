@@ -7,9 +7,11 @@ import { kodSkladu, skladPolozky } from './sklad.js';
 import { relace } from './uloziste.js';
 import { aplikujDavku } from './zaznamy.js';
 
-// Chyby, které se samy spraví (signál, přetížený server) – zkouší se znovu s rostoucí prodlevou.
-// Ostatní (např. neplatná data) zůstanou ve frontě s chybou, dokud je uživatel nezahodí.
-const OPAKOVAT = ['SIT', 'CAS', 'HTTP', 'SERVER', 'ZANEPRAZDNENO', 'KONFIGURACE'];
+// Chyby, které se samy spraví (signál, přetížený server, zařízení se znovu zaregistruje) – zkouší se znovu s rostoucí
+// prodlevou. Ostatní (např. neplatná data) zůstanou ve frontě s chybou, dokud je uživatel nezahodí.
+const OPAKOVAT = ['SIT', 'CAS', 'HTTP', 'SERVER', 'ZANEPRAZDNENO', 'KONFIGURACE', 'ZARIZENI'];
+// Po těchto chybách nemá smysl zkoušet další položky (žádná by neprošla).
+const ZASTAVIT = ['KONFIGURACE', 'ZARIZENI'];
 const MAX_PRODLEVA = 15 * 60 * 1000;
 
 let bezi = false;
@@ -167,7 +169,7 @@ async function odesli(p) {
         dalsiPokus: Date.now() + Math.min(MAX_PRODLEVA, 15000 * 2 ** (pokusy - 1))
       }]);
       // Bez spojení nemá smysl zkoušet další položky; po chybě serveru ano.
-      return !jeBezSite(e) && e.kod !== 'KONFIGURACE';
+      return !jeBezSite(e) && !ZASTAVIT.includes(e.kod);
     }
     await frontaUloz([{ ...p, trvalaChyba: true, cekaNaPrihlaseni: false, chyba: e.message }]);
     // Fotka, která nejde nahrát, nesmí zablokovat dávku – ta odejde bez ní.

@@ -38,6 +38,14 @@ export function relace(kod) {
 export const ulozRelaci = (r) => pis('relace', r);
 export const smazRelaci = () => pis('relace', null);
 
+/**
+ * Token zařízení (etapa 7) – dostane ho zařízení při registraci kódem nebo automaticky při přechodu. Je po skladech
+ * (každý sklad má vlastní registraci); změna skladu ho smaže (sklad.js smazDataSkladu).
+ */
+export const tokenZarizeni = (kod) => cti('zarizeni', kod) || '';
+export const ulozTokenZarizeni = (token, kod) => pis('zarizeni', token, kod);
+export const smazTokenZarizeni = (kod) => pis('zarizeni', null, kod);
+
 export const posledniJmeno = () => cti('posledniJmeno');
 export const ulozPosledniJmeno = (jmeno) => pis('posledniJmeno', jmeno);
 

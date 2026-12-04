@@ -6,7 +6,9 @@ a vlastní Apps Script (data skladů jsou úplně oddělená). Sklad CS2 hlídá
 sklady jen Stavebniny DEK. Podrobné zadání: [docs/specifikace.md](docs/specifikace.md),
 vzhled: [docs/maketa.html](docs/maketa.html), změny: [docs/CHANGELOG.md](docs/CHANGELOG.md).
 
-**Rychlé odkazy:** [Přechod na 0.5.1 (šarže)](#přechod-na-verzi-051-šarže-pro-už-nasazenou-verzi-050) ·
+**Rychlé odkazy:** [Přechod na 0.6.0 (zabezpečení)](#přechod-na-verzi-060-zabezpečení-přihlášení-pro-už-nasazenou-verzi-051) ·
+[Registrace nové čtečky](#registrace-nové-čtečky-nebo-pc) · [Zablokované zařízení / zamčený účet](#zablokované-zařízení-nebo-zamčený-účet) ·
+[Přechod na 0.5.1 (šarže)](#přechod-na-verzi-051-šarže-pro-už-nasazenou-verzi-050) ·
 [Přechod CS2 na 0.5.0](#přechod-na-verzi-050-více-skladů-pro-už-nasazenou-verzi-045) ·
 [Nasazení backendu (GitHub Actions)](#nasazení-backendu-do-skladů-github-actions--clasp) ·
 [Nový sklad](#nový-sklad--checklist)
@@ -119,6 +121,16 @@ vzhled: [docs/maketa.html](docs/maketa.html), změny: [docs/CHANGELOG.md](docs/C
 - Řízení: sloupec Šarže v Záznamech (hledání, filtr), v exportu i v logu kontrol („šarže X → Y“). Jen evidence pro report
   Stachemě – jinak s šarží aplikace nic nedělá.
 
+**Verze 0.6.0 – zabezpečení přihlášení (etapa 7)**
+- **Registrace zařízení:** přihlásit se jde jen ze zaregistrované čtečky / PC (po zapnutí ve *Správě → Zařízení*).
+  Registrační kód (6 znaků, 15 minut, jednou) vygeneruje manažer / admin, záložně vlastník v menu tabulky.
+- **Limit chybných PINů na zařízení:** víc než 20 za hodinu (napříč účty) zablokuje na tom zařízení nová přihlášení
+  na hodinu; kdo je přihlášený, pracuje dál. Odblokuje se samo, nebo ho hned odblokuje admin.
+- **Zámek účtu v sériích:** 10 minut → 1 hodina → do resetu adminem.
+- **PIN s pepřem:** z listu `Uzivatele` už PIN nejde zjistit; starší hashe se převedou při přihlášení.
+- **Okno 24 h** na nastavení PINu po založení / resetu; Správa ukazuje, kdy a na jakém zařízení si ho uživatel nastavil.
+- Setup a menu *Zkontrolovat sdílení* upozorní, když je tabulka nebo složka fotek sdílená.
+
 ## Struktura repa
 
 | Složka | Obsah |
@@ -154,7 +166,7 @@ Potřebuješ Google účet aplikace (Gmail – všechny sklady běží pod ním)
    [`apps-script/appsscript.json`](apps-script/appsscript.json).
 5. Pro každý soubor `.gs` ze složky [`apps-script/`](apps-script/) – `Api.gs`, `Auth.gs`, `Fotky.gs`, `Import.gs`,
    `Konfigurace.gs`, `Kontrola.gs`, `Listy.gs`, `Opravneni.gs`, `Planovac.gs`, `Prehled.gs`, `Setup.gs`, `Sklad.gs`,
-   `Sprava.gs`, `Ukoly.gs` (14 souborů):
+   `Sprava.gs`, `Ukoly.gs`, `Zarizeni.gs` (15 souborů):
    - klikni na **+** vedle *Soubory* → **Skript**, zadej název bez `.gs` (např. `Api`),
    - smaž předvyplněný obsah a vlož celý obsah souboru z repa.
 6. Výchozí soubor `Kód.gs` smaž (tři tečky vedle názvu → *Smazat*).
@@ -244,6 +256,59 @@ URL do veřejného repa patří – bez platného PINu se přes ni nic nedostane
 4. Přihlas se: vyber jméno, zadej PIN. Čtečka si pamatuje posledního uživatele.
 
 Nová verze webu se na čtečku dostane sama: při spuštění se na pozadí stáhne a projeví se při dalším otevření aplikace.
+
+---
+
+## Přechod na verzi 0.6.0 (zabezpečení přihlášení, pro už nasazenou verzi 0.5.1)
+
+Provoz se nepřeruší: dokud vyžadování registrace nezapneš, aplikace funguje jako dřív (i stará verze na čtečce).
+Platí pro každý sklad zvlášť.
+
+1. **Backend** do všech skladů: **Actions → Nasadit backend**, sklad `vse` (nejdřív *Zkouška*, pak ostře). Ručně
+   ([záloha](#ruční-nasazení-záloha)): nový soubor [`Zarizeni.gs`](apps-script/Zarizeni.gs) a změněné
+   [`Api.gs`](apps-script/Api.gs), [`Auth.gs`](apps-script/Auth.gs), [`Konfigurace.gs`](apps-script/Konfigurace.gs),
+   [`Setup.gs`](apps-script/Setup.gs), [`Sklad.gs`](apps-script/Sklad.gs), [`Sprava.gs`](apps-script/Sprava.gs)
+   + *Nová verze* nasazení.
+2. **Setup v tabulce každého skladu:** F5 → **Aplikace CS → Založit / doplnit listy (setup)**. Google se může zeptat
+   na oprávnění – povol (kontrola sdílení čte nastavení sdílení na Disku). Setup:
+   - založí list `Zarizeni` a nové sloupce v `Uzivatele`, řádky `SKLAD` v `Nastaveni` (vyžadování **vypnuto**, limit 20),
+   - vytvoří **pepř PINů** `pin_pepr` ve Script Properties (Nastavení projektu → Vlastnosti skriptu).
+     **Nikdy ho nemaž ani neměň** – všechny nové PINy by přestaly platit. Nikam ho nekopíruj,
+   - dá uživatelům, kteří ještě nemají PIN, **24 hodin** na jeho nastavení (pak jim PIN resetuj znovu),
+   - zkontroluje sdílení tabulky a složek fotek a případně ukáže varování s návodem.
+3. **Web 0.6.0** se nasadí sám po pushi. Na čtečkách a PC aplikaci **dvakrát** zavři a otevři a **přihlas se** –
+   zařízení se tím samo zaregistruje (název „Jméno – datum“) a PIN se převede na nový hash.
+4. Za pár dní (až se přihlásí všechny čtečky a PC) otevři jako admin **Řízení → Správa → Zařízení**:
+   - přejmenuj zařízení na srozumitelné názvy (*Přejmenovat* – např. „Čtečka 07“),
+   - **nepoznaná zařízení vyřaď**,
+   - v panelu *Vyžadovat registraci zařízení* zvol **zapnuto** → *Uložit*. (Jde jen ze zaregistrovaného zařízení.)
+5. Od té chvíle se přihlásí jen zaregistrovaná zařízení. Nové zařízení: [Registrace nové čtečky](#registrace-nové-čtečky-nebo-pc).
+6. Uživatelé, kteří se od přechodu nepřihlásili, mají v *Správa → Uživatelé* starý hash PINu – zvaž jim PIN resetovat.
+
+Vypnout vyžadování jde kdykoliv ve *Správě → Zařízení* nebo v tabulce (`Nastaveni`, podnik `SKLAD`,
+`vyzadovat_zarizeni` = `FALSE`) – kdyby se admin sám odřízl.
+
+### Registrace nové čtečky nebo PC
+
+1. Manažer nebo admin (nebo kdo má oprávnění *Registrace zařízení*) v **Řízení → Správa → Zařízení** zadá název
+   (např. „Čtečka 08“) → **Vygenerovat kód**. Kód platí 15 minut a jen jednou.
+2. Na novém zařízení otevři aplikaci (`…/aplikace-cs/?sklad=<kód skladu>`) – ukáže se **Registrace zařízení**.
+   Zadej kód → *Zaregistrovat zařízení* → pak normální přihlášení.
+3. Nemá-li nikdo zaregistrované zařízení (první admin, ztracené čtečky): vlastník v tabulce **Aplikace CS →
+   Registrační kód zařízení**.
+
+### Zablokované zařízení nebo zamčený účet
+
+- **Zařízení zablokované** („Zařízení je dočasně zablokované, zavolej admina“): na něm padlo víc než 20 chybných PINů
+  za hodinu. Kdo je na něm přihlášený, pracuje dál. Odblokuje se samo za hodinu; hned ho odblokuje admin v *Správa →
+  Zařízení → Odblokovat* – předtím v *Chybné PINy* zkontroluj, na jaké účty se zkoušelo (podezřelé → reset PINu
+  těm účtům, zařízení případně *Vyřadit*).
+- **Účet zamčený na 10 minut / hodinu:** počkat, nebo reset PINu (manažer, admin).
+- **Účet zamčený do resetu** (3. série chybných PINů): odemkne jen admin – *Správa → Uživatelé → Resetovat PIN +
+  odemknout* (nebo vlastník v menu tabulky). Uživatel si pak do 24 hodin nastaví nový PIN.
+- Všechny blokace a zámky jsou v listu `Log_chyb` (bez PINů).
+- **„Na serveru chybí klíč PINů (pin_pepr)“:** někdo smazal pepř. Spusť setup (založí nový jen, když ještě nikdo nemá
+  nový hash) – jinak je potřeba uživatelům PIN resetovat.
 
 ---
 
@@ -397,11 +462,12 @@ Pro **každý** sklad zvlášť:
 1. Otevři tabulku skladu → **Rozšíření → Apps Script**.
 2. **Nahraď celý obsah** všech souborů verzemi z repa (na GitHubu soubor otevři → *Copy raw file*):
    [`appsscript.json`](apps-script/appsscript.json) (v editoru viditelný po zaškrtnutí *Zobrazit soubor manifestu*
-   v Nastavení projektu) a 14 skriptů [`Api.gs`](apps-script/Api.gs), [`Auth.gs`](apps-script/Auth.gs),
+   v Nastavení projektu) a 15 skriptů [`Api.gs`](apps-script/Api.gs), [`Auth.gs`](apps-script/Auth.gs),
    [`Fotky.gs`](apps-script/Fotky.gs), [`Import.gs`](apps-script/Import.gs), [`Konfigurace.gs`](apps-script/Konfigurace.gs),
    [`Kontrola.gs`](apps-script/Kontrola.gs), [`Listy.gs`](apps-script/Listy.gs), [`Opravneni.gs`](apps-script/Opravneni.gs),
    [`Planovac.gs`](apps-script/Planovac.gs), [`Prehled.gs`](apps-script/Prehled.gs), [`Setup.gs`](apps-script/Setup.gs),
-   [`Sklad.gs`](apps-script/Sklad.gs), [`Sprava.gs`](apps-script/Sprava.gs), [`Ukoly.gs`](apps-script/Ukoly.gs).
+   [`Sklad.gs`](apps-script/Sklad.gs), [`Sprava.gs`](apps-script/Sprava.gs), [`Ukoly.gs`](apps-script/Ukoly.gs),
+   [`Zarizeni.gs`](apps-script/Zarizeni.gs).
    Chybějící soubor přidej (**+** → *Skript*, název bez `.gs`). U přechodu na novou verzi README vždy píše, které
    soubory se změnily – stačí ty.
 3. Ulož (Ctrl+S).
@@ -425,8 +491,9 @@ Vše pod **Gmailem aplikace** (stejný účet jako ostatní sklady – jedno př
    se skladem `<kód>` (nejdřív zkouška, pak ostře). Bez workflow: [ruční nasazení](#ruční-nasazení-záloha).
    Kontrola: URL webové aplikace v prohlížeči ukáže *Aplikace CS – API běží*.
 5. **Setup:** v tabulce F5 → **Aplikace CS → Založit / doplnit listy (setup)** → autorizace → spusť znovu → jméno
-   **prvního admina skladu** (si nastaví PIN sám při prvním přihlášení). Vznikne podnik **jen DEK** a modul `expirace`
-   zapnutý.
+   **prvního admina skladu** (si nastaví PIN sám při prvním přihlášení do 24 hodin). Vznikne podnik **jen DEK**, modul
+   `expirace` zapnutý, pepř PINů a vyžadování registrace zařízení **vypnuté** (zařízení se při prvním přihlášení
+   zaregistrují sama). Setup zároveň zkontroluje sdílení tabulky.
 6. **Fotky:** **Aplikace CS → Povolit fotky (Google Disk)** – založí složku na fotky (každý sklad svou).
 7. **Plánovač:** **Aplikace CS → Plánovač – zapnout denní spouštění (5:30)** – spouštěč je v každém skriptu zvlášť,
    bez tohoto kroku nový sklad žádné úkoly z plánovače nedostane.
@@ -440,6 +507,8 @@ Vše pod **Gmailem aplikace** (stejný účet jako ostatní sklady – jedno př
     fronty (a odhlásí se ze starého skladu).
 12. **Ověření:** přihlas se jako admin skladu – v rozcestníku *Sklad <název>*, v Expiraci jen Stavebniny DEK bez
     přepínače, v *Správa → Uživatelé* jen uživatelé tohoto skladu. Pak založ uživatele a naimportuj data skladu.
+13. **Zařízení:** až se na všech čtečkách a PC přihlásí, v *Správa → Zařízení* zkontroluj seznam, nepoznaná vyřaď
+    a zapni **Vyžadovat registraci zařízení** (viz [Přechod na 0.6.0](#přechod-na-verzi-060-zabezpečení-přihlášení-pro-už-nasazenou-verzi-051)).
 
 ---
 
@@ -661,7 +730,11 @@ Listy ani sloupce se nemění, setup znovu spouštět není potřeba.
 - API: `POST` na URL webové aplikace, `Content-Type: text/plain`, tělo `{"action", "token", "data"}`,
   odpověď `{"ok": true, "data"}` nebo `{"ok": false, "error", "kod"}`.
   Každá akce má v `mapaAkci_()` (Api.gs) buď nic (bez přihlášení), `prihlaseni: true`, klíč `opravneni`, nebo
-  `role: 'admin'`; akce modulu navíc `modul` (dnes `expirace`). Bez přihlášení: `uzivatele.seznam`, `login`, `login.info` (má uživatel PIN?), `pin.nastav` (jen účet
+  `role: 'admin'`; akce modulu navíc `modul` (dnes `expirace`). Od 0.6.0 tělo nese i `zarizeni` (token zařízení);
+  bez zařízení smí jen akce s `bezZarizeni: true` (`ping`, `zarizeni.registruj`), akce s `prihlasovaci: true`
+  zablokované zařízení odmítne (`ZARIZENI_BLOKOVANO`). Zařízení: `zarizeni.seznam`, `zarizeni.kod`
+  (oprávnění `zarizeni_registrace`), `zarizeni.odblokuj`, `zarizeni.vyrad`, `zarizeni.prejmenuj`, `zarizeni.nastaveni`
+  (jen admin). `login` / `pin.nastav` s `registrovat_zarizeni: true` při vypnutém vyžadování vrátí `zarizeni.token`. Bez přihlášení: `uzivatele.seznam`, `login`, `login.info` (má uživatel PIN?), `pin.nastav` (jen účet
   bez PINu). Přihlášený: `logout`, `ja` (+ seznam oprávnění), `data.zaklad`, `kontroly.dnes`, `ucet.pin`,
   `diagnostika.odesli`. Podle oprávnění: `kontrola` – `lokace.nacti`, `lokace.dokonci`, `foto.nahraj`; `vydano` –
   `zaznam.stav` (idempotentní podle `id_akce`); `moje_ukoly` – `ukoly.moje`; `prehledy` – `prehled.data` (cache 5 min,

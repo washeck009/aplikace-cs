@@ -132,11 +132,11 @@ export function modulZapnut(modul) {
 }
 
 /**
- * Data skladu v localStorage při změně skladu: přihlášení a cache se smažou; poslední jméno, seznam uživatelů
- * a zvolený podnik zůstanou (při návratu do skladu se hodí).
+ * Data skladu v localStorage při změně skladu: přihlášení, registrace zařízení a cache se smažou; poslední jméno,
+ * seznam uživatelů a zvolený podnik zůstanou (při návratu do skladu se hodí).
  */
 export function smazDataSkladu(kod) {
-  ['relace', 'dnesZapocteno', 'ukoly'].forEach((k) => pisSurove(`cs.${kod}.${k}`, null));
+  ['relace', 'zarizeni', 'dnesZapocteno', 'ukoly'].forEach((k) => pisSurove(`cs.${kod}.${k}`, null));
 }
 
 /* ---------- Log změn skladu (diagnostika) ---------- */

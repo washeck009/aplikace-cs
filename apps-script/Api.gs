@@ -10,16 +10,20 @@
  * `role: 'admin'` = jen admin (oprávnění samotná); `modul` = modul skladu (MODULY_SKLADU, list Moduly) – když je ve
  * skladu vypnutý, server akci odmítne (kód MODUL) i adminovi. Nový modul přidá své akce s vlastními klíči
  * oprávnění a svým modulem. Přihlášení, účet, správa uživatelů a oprávnění nemají modul – fungují vždy.
+ * Zařízení (etapa 7): při zapnutém `vyzadovat_zarizeni` projde bez platného tokenu zařízení jen akce s
+ * `bezZarizeni: true` (ping, registrace); `prihlasovaci: true` = akce, které zablokované zařízení (limit chybných
+ * PINů) odmítne. **Nová akce: rozhodni, jestli smí bez zařízení** – výchozí je ne.
  * Ve funkci, ne v konstantě – funkce z ostatních souborů nemusí být při načtení souboru ještě definované.
  */
 function mapaAkci_() {
   const E = 'expirace';
   return {
-    'ping': { fn: akcePing_ },
-    'uzivatele.seznam': { fn: akceSeznamUzivatelu_ },
-    'login': { fn: akceLogin_ },
-    'login.info': { fn: akceLoginInfo_ },
-    'pin.nastav': { fn: akcePinNastav_ },
+    'ping': { bezZarizeni: true, fn: akcePing_ },
+    'zarizeni.registruj': { bezZarizeni: true, fn: akceZarizeniRegistruj_ },
+    'uzivatele.seznam': { prihlasovaci: true, fn: akceSeznamUzivatelu_ },
+    'login': { prihlasovaci: true, fn: akceLogin_ },
+    'login.info': { prihlasovaci: true, fn: akceLoginInfo_ },
+    'pin.nastav': { prihlasovaci: true, fn: akcePinNastav_ },
     'ucet.pin': { prihlaseni: true, fn: akceUcetPin_ },
     'logout': { prihlaseni: true, fn: akceLogout_ },
     'ja': { prihlaseni: true, fn: akceJa_ },
@@ -43,6 +47,13 @@ function mapaAkci_() {
     'sprava.uzivatele': { opravneni: 'sprava_uzivatelu', fn: akceSpravaUzivatele_ },
     'sprava.uzivatel.uloz': { opravneni: 'sprava_uzivatelu', fn: akceSpravaUzivatelUloz_ },
     'sprava.uzivatel.reset': { opravneni: 'sprava_uzivatelu', fn: akceSpravaUzivatelReset_ },
+    // Zařízení: kód a seznam s oprávněním, blokace / vyřazení / nastavení skladu jen admin.
+    'zarizeni.seznam': { opravneni: 'zarizeni_registrace', fn: akceZarizeniSeznam_ },
+    'zarizeni.kod': { opravneni: 'zarizeni_registrace', fn: akceZarizeniKod_ },
+    'zarizeni.odblokuj': { role: 'admin', fn: akceZarizeniOdblokuj_ },
+    'zarizeni.vyrad': { role: 'admin', fn: akceZarizeniVyrad_ },
+    'zarizeni.prejmenuj': { role: 'admin', fn: akceZarizeniPrejmenuj_ },
+    'zarizeni.nastaveni': { role: 'admin', fn: akceZarizeniNastaveni_ },
     'import.info': { opravneni: 'importy', modul: E, fn: akceImportInfo_ },
     'import.polozky': { opravneni: 'importy', modul: E, fn: akceImportPolozky_ },
     'import.lokace': { opravneni: 'importy', modul: E, fn: akceImportLokace_ },
@@ -61,6 +72,7 @@ function doPost(e) {
   const zacatek = Date.now();
   let pozadavek = {};
   let uzivatel = null;
+  let zarizeni = null;
   let odpoved;
   try {
     try {
@@ -70,6 +82,8 @@ function doPost(e) {
     }
     const akce = mapaAkci_()[pozadavek.action];
     if (!akce) throw chyba_('Neznámá akce: ' + pozadavek.action);
+    // Token zařízení (pole `zarizeni`, od 0.6.0) – vyřazené / neregistrované / zablokované zařízení neprojde.
+    zarizeni = overZarizeni_(pozadavek.zarizeni, akce);
     if (akce.prihlaseni || akce.opravneni || akce.role) {
       uzivatel = overToken_(pozadavek.token);
       if (akce.modul && !modulZapnut_(akce.modul)) {
@@ -78,7 +92,8 @@ function doPost(e) {
       const smi = akce.role ? maRoli_(uzivatel, akce.role) : !akce.opravneni || maOpravneni_(uzivatel, akce.opravneni);
       if (!smi) throw chyba_('Na tuto akci nemáš oprávnění.', 'ROLE');
     }
-    odpoved = { ok: true, data: akce.fn(pozadavek.data || {}, uzivatel) };
+    odpoved = { ok: true, data: akce.fn(pozadavek.data || {}, uzivatel, { zarizeni: zarizeni }) };
+    aktualizujNaposledy_(zarizeni);
   } catch (err) {
     if (err && err.kod) {
       odpoved = { ok: false, error: err.message, kod: err.kod };
