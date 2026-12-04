@@ -265,12 +265,29 @@ se po přihlášení nacachují, aby šlo skenovat i při slabém signálu.
   Šarži pro report vrací už `zaznamy.seznam` (pole `sarze`) – report ji jen převezme do sloupce za expirací.
 
 ## 8. Převod dat z AppSheet
-Jednorázový import z původní Google tabulky (list Záznamy: EAN, Lokace, Expirace MM/RR, Stav položky, Změnil, Datum změny,
-Poznámka, Počet kusů; list Číselník; list lokace). Záznamy bez stavu = `Na lokaci`, Vydáno/Zlikvidováno převzít.
-Duplicitní klíče sloučit (nejnovější datum). Log kontrol převzít jako historii (akce `potvrzeno`, `zapocteno` dopočítat).
-Sloupec „EAN“ z AppSheetu je **čárový kód** (i `DEK…` nebo číslo položky): převzít jako text velkými písmeny bez mezer,
-nevyžadovat jen číslice, zboží hledat v číselníku podle čárového kódu i čísla položky (stejně jako import číselníku
-a sken). Lokace převzít jen ve formátu lokace (H/P s pomlčkami).
+*(Upřesněno vlastníkem, etapa 5a, verze 0.7.0.)* Jednorázový převod **jen podniku Stachema (`STA`) ve skladu CS2**;
+Stavebniny DEK se nepřevádějí. Spouští jen vlastník z menu tabulky *Aplikace CS → Převod z AppSheetu (Stachema)*.
+- **Zdroj:** kopie listu záznamů ze staré tabulky vložená do tabulky skladu (*Kopírovat do → Existující tabulka*).
+  Skript nečte jiné tabulky ani nepotřebuje jejich ID. Po úspěšném převodu se kopie smaže; když převod selže, protokol
+  řekne, že ji má vlastník smazat ručně.
+- **Sloupce** (podle názvů v záhlaví): `EAN` → čárový kód (text, velká písmena, bez mezer, úvodní nuly přes `klicKodu_`;
+  prázdný = číslo položky; zboží v číselníku STA podle čárového kódu i čísla položky → kód z číselníku, jinak záznam
+  `k_doplneni` bez založení v číselníku), `Lokace` → jen ve formátu lokace (BAL, RAMP… se nepřevádí; chybějící lokace H/P
+  se založí jako při importu lokací), `Expirace (MM/RR)` → jako ze čtečky (poslední den měsíce, stejně jako AppSheet),
+  `Stav položky` → prázdné / Na lokaci / Není na lokaci / Vydáno / Zlikvidováno (velikost písmen a diakritika nevadí;
+  jiná hodnota = nepřevede se), `Počet kusů` → `pocet_ks` (nečíselné = prázdné), `Poznámka`, `Datum změny` (text
+  DD.MM.RRRR) → `zalozeno` = `overeno` = `zmeneno`. `Zbývá dní` a `Stav expirace` se ignorují, šarže zůstane prázdná.
+- **Změnil** = přezdívky: náhled je vypíše s počty do listu `Prevod_AppSheet_jmena`, kde je vlastník přiřadí ke jménům
+  z `Uzivatele` (přesná shoda se doplní sama). Nepřiřazené = `AppSheet`. E-mailové adresy se nikdy nepřebírají.
+- **Duplicity** ve staré tabulce (klíč podnik + lokace + kód + expirace + prázdná šarže) se sloučí – zůstane řádek
+  s nejnovějším `Datum změny`. **Kolize** s existujícím záznamem v aplikaci se nepřepíšou (výchozí); vlastník může zvolit
+  přepsání jen tam, kde je AppSheet novější.
+- **Historie kontrol:** ke každému převedenému záznamu s platným datem jeden řádek v `Kontroly` s akcí
+  `převod z AppSheetu`, časem = `Datum změny` a `zapocteno` = ne. Počítá se do poslední kontroly lokace (plánovač,
+  pokrytí), ne do výkonu lidí. Záznam bez data se převede bez řádku v `Kontroly`. Samostatný log kontrol staré aplikace
+  se nepřevádí.
+- Vždy nejdřív **náhled** (protokol v listu `Prevod_AppSheet`, nic jiného se nezapíše), pak zápis pod zámkem. Opakované
+  spuštění nic nezdvojí (převedené záznamy mají ID odvozené z klíče). Po zápisu `prevod_appsheet` = datum v `Nastaveni` (STA).
 
 ## 9. Nefunkční požadavky
 - Rychlost: sken → zobrazení lokace do 2 s při běžném signálu; zápis neblokuje další sken.

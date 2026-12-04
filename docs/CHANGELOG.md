@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.7.0 – 2026-12-04 – Převod záznamů Stachemy z AppSheetu (etapa 5a)
+
+### Přidáno
+- Menu tabulky **Aplikace CS → Převod z AppSheetu (Stachema)**: jednorázový převod záznamů STA ze staré aplikace
+  z kopie listu vložené do tabulky skladu (bez přístupu k jiným tabulkám). Vždy nejdřív náhled s protokolem v listu
+  `Prevod_AppSheet` (souhrn, chyby podle důvodu, hodnoty Stav položky, zboží mimo číselník, nové lokace, kolize), pak
+  potvrzení zápisu. Po úspěšném převodu se kopie smaže; při selhání protokol řekne, že ji smazat ručně.
+- Převodní tabulka přezdívek `Prevod_AppSheet_jmena` (sloupec Změnil → jméno z `Uzivatele`, nepřiřazené = AppSheet);
+  e-maily se nepřebírají.
+- Datum poslední změny se zachová jako řádek v `Kontroly` s akcí `převod z AppSheetu` (`zapocteno` = ne): počítá se
+  do poslední kontroly lokace, ne do výkonu lidí.
+- Duplicity ze staré tabulky se sloučí (nejnovější datum), kolize s aplikací se přeskočí nebo přepíšou jen novější.
+  Opakované spuštění nic nezdvojí, `prevod_appsheet` v Nastaveni (STA) upozorní, že převod už proběhl.
+- Ukázková stará tabulka `docs/testovaci-data/appsheet-zaznamy-ukazka.csv` (smyšlená data).
+
+### Ověřeno
+- Expirace MM/RR = poslední den měsíce ve čtečce i na serveru, stejně jako v AppSheetu (12/26 dne 4. 12. 2026 →
+  zbývá 27 dní).
+
 ## 0.6.1 – 2026-12-04 – Trvalý zámek účtu jen ze zaregistrovaného zařízení
 
 ### Opraveno

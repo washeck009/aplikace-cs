@@ -1,0 +1,13 @@
+EAN;Číslo položky;Název položky;Lokace;Expirace (MM/RR);Zbývá dní;Stav expirace;Stav položky;Změnil;Datum změny;Poznámka;Počet kusů
+8599999000011;1000000101;Testovací penetrace 5 l;H9-A-01-1;11/28;726;OK;;Testík;01.07.2026;;12
+8599999000011;1000000101;Testovací penetrace 5 l;H9-A-01-1;11/28;726;OK;Na lokaci;Pepíček;15.08.2026;za paletou;10
+8599999000028;1000000102;Testovací lepidlo 25 kg;H9-A-01-2;12/26;27;Expiruje brzy;Vydáno;Pepíček;03.09.2026;;5
+8599999000035;1000000103;Testovací tmel akrylátový 310 ml;H9-A-01-3;03/27;117;Expiruje brzy;Zlikvidováno;Testík;10.09.2026;poškozený obal;
+859999900005;1000000105;Testovací barva 0,75 l;H9-A-02-1;6/27;208;Pozor;Není na lokaci;Lojzík;20.09.2026;;
+;1000000106;Testovací lak 2,5 l;H9-A-02-1;08/27;270;OK;;Pepíček;25.09.2026;;asi 4
+8599999009999;1000009999;Testovací zboží mimo číselník;P9-B-03-1;10/27;331;OK;;Neznámý;30.09.2026;;3
+8599999000042;1000000104;Testovací silikon sanitární;BAL-01;05/27;178;Pozor;;Testík;01.10.2026;;2
+8599999000066;BZ00001234;Testovací pěna montážní;H9-A-03-1;13/27;;;;Testík;02.10.2026;;1
+8599999000011;1000000101;Testovací penetrace 5 l;H9-A-03-2;04/27;147;Expiruje brzy;Vráceno;Testík;03.10.2026;;6
+8599999000028;1000000102;Testovací lepidlo 25 kg;H9-A-03-3;09/27;301;OK;;Pepíček;;;8
+8599999000042;1000000104;Testovací silikon sanitární;H9-AB-07;07/27;239;OK;na lokaci;Pepíček;12.10.2026;;2

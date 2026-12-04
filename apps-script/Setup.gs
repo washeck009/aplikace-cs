@@ -12,6 +12,8 @@ function onOpen() {
     .addItem('Registrační kód zařízení', 'menuRegistracniKod')
     .addItem('Zkontrolovat sdílení', 'menuSdileni')
     .addSeparator()
+    .addItem('Převod z AppSheetu (Stachema)', 'menuPrevodAppSheet')
+    .addSeparator()
     .addItem('Povolit fotky (Google Disk)', 'menuFotky')
     .addItem('Moduly skladu', 'menuModuly')
     .addSeparator()

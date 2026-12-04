@@ -140,6 +140,9 @@ const PORADI_PRAVIDEL = ['b', 'd', 'a', 'c'];
 
 // Kontroly, které nejsou dokončenou kontrolou lokace (nepočítají se do pokrytí ani „poslední kontroly“).
 const AKCE_IMPORT_UZAVREL = 'import uzavřel';
+// Převod z AppSheetu (etapa 5a): datum poslední kontroly ze staré aplikace – počítá se do poslední kontroly lokace,
+// ne do výkonu lidí (zapocteno = ne).
+const AKCE_PREVOD_APPSHEET = 'převod z AppSheetu';
 const POZNAMKA_BLIZI_SE = 'Blíží se expirace';
 
 // Listy a jejich sloupce. Pořadí slouží jen pro založení – kód vždy čte podle názvů.

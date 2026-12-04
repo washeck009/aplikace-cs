@@ -85,6 +85,10 @@ administrátor (vlastník projektu). Skladníci **nemají žádné firemní ani 
    a drž jako text (`TEXTOVE_SLOUPCE`). Kontrola duplicit (nové zboží) i kolizí (úprava expirace / šarže) musí brát
    všechny části klíče. **Šarže je jen evidence** (report Stachemě) – žádná další logika; pole na čtečce podle
    `sarze_pole` v `Nastaveni` (běžné textové pole, ruční zadání – pravidla skenování níže platí).
+9. **Převod z AppSheetu (0.7.0):** řádky `Kontroly` s akcí `převod z AppSheetu` (`AKCE_PREVOD_APPSHEET`) se počítají
+   do poslední kontroly lokace, **nikdy do výkonu lidí** (`zapocteno` = ne a statistiky po lidech je vynechávají i podle
+   akce). Převod čte jen kopii listu v tabulce skladu – žádné ID jiných tabulek v kódu ani logu, e-maily ze sloupce
+   Změnil nikdy do tabulky.
 
 ## Více skladů (závazné – rozhodnutí vlastníka z etapy 6, verze 0.5.0)
 1. **Data skladů jsou úplně oddělená** – žádný sklad nevidí data jiného. Klient ukládá vše **po skladech**: localStorage

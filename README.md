@@ -6,7 +6,8 @@ a vlastní Apps Script (data skladů jsou úplně oddělená). Sklad CS2 hlídá
 sklady jen Stavebniny DEK. Podrobné zadání: [docs/specifikace.md](docs/specifikace.md),
 vzhled: [docs/maketa.html](docs/maketa.html), změny: [docs/CHANGELOG.md](docs/CHANGELOG.md).
 
-**Rychlé odkazy:** [Přechod na 0.6.0 (zabezpečení)](#přechod-na-verzi-060-zabezpečení-přihlášení-pro-už-nasazenou-verzi-051) ·
+**Rychlé odkazy:** [Převod Stachemy z AppSheetu (0.7.0)](#převod-záznamů-stachemy-z-appsheetu-verze-070) ·
+[Přechod na 0.6.0 (zabezpečení)](#přechod-na-verzi-060-zabezpečení-přihlášení-pro-už-nasazenou-verzi-051) ·
 [Registrace nové čtečky](#registrace-nové-čtečky-nebo-pc) · [Zablokované zařízení / zamčený účet](#zablokované-zařízení-nebo-zamčený-účet) ·
 [Přechod na 0.5.1 (šarže)](#přechod-na-verzi-051-šarže-pro-už-nasazenou-verzi-050) ·
 [Přechod CS2 na 0.5.0](#přechod-na-verzi-050-více-skladů-pro-už-nasazenou-verzi-045) ·
@@ -131,6 +132,11 @@ vzhled: [docs/maketa.html](docs/maketa.html), změny: [docs/CHANGELOG.md](docs/C
 - **Okno 24 h** na nastavení PINu po založení / resetu; Správa ukazuje, kdy a na jakém zařízení si ho uživatel nastavil.
 - Setup a menu *Zkontrolovat sdílení* upozorní, když je tabulka nebo složka fotek sdílená.
 
+**Verze 0.7.0 – převod Stachemy z AppSheetu (etapa 5a)**
+- Menu *Aplikace CS → Převod z AppSheetu (Stachema)*: jednorázový převod záznamů STA ze staré aplikace (kopie listu
+  v tabulce skladu) – náhled s protokolem, přiřazení přezdívek ze sloupce Změnil ke jménům, pak zápis.
+- Datum poslední změny ze staré aplikace = poslední kontrola lokace (plánovač ji zná), ne výkon lidí.
+
 ## Struktura repa
 
 | Složka | Obsah |
@@ -166,7 +172,7 @@ Potřebuješ Google účet aplikace (Gmail – všechny sklady běží pod ním)
    [`apps-script/appsscript.json`](apps-script/appsscript.json).
 5. Pro každý soubor `.gs` ze složky [`apps-script/`](apps-script/) – `Api.gs`, `Auth.gs`, `Fotky.gs`, `Import.gs`,
    `Konfigurace.gs`, `Kontrola.gs`, `Listy.gs`, `Opravneni.gs`, `Planovac.gs`, `Prehled.gs`, `Setup.gs`, `Sklad.gs`,
-   `Sprava.gs`, `Ukoly.gs`, `Zarizeni.gs` (15 souborů):
+   `Prevod.gs`, `Sprava.gs`, `Ukoly.gs`, `Zarizeni.gs` (16 souborů):
    - klikni na **+** vedle *Soubory* → **Skript**, zadej název bez `.gs` (např. `Api`),
    - smaž předvyplněný obsah a vlož celý obsah souboru z repa.
 6. Výchozí soubor `Kód.gs` smaž (tři tečky vedle názvu → *Smazat*).
@@ -256,6 +262,43 @@ URL do veřejného repa patří – bez platného PINu se přes ni nic nedostane
 4. Přihlas se: vyber jméno, zadej PIN. Čtečka si pamatuje posledního uživatele.
 
 Nová verze webu se na čtečku dostane sama: při spuštění se na pozadí stáhne a projeví se při dalším otevření aplikace.
+
+---
+
+## Převod záznamů Stachemy z AppSheetu (verze 0.7.0)
+
+Jednorázově, jen podnik **Stachema (STA) ve skladu CS2**. Převádí se aktuální stav záznamů a datum jejich poslední
+změny (= poslední kontrola); samostatný log kontrol ze staré aplikace se nepřevádí. Spouštěj mimo směnu – zápis drží
+zámek tabulky (čtečky mezitím chvíli čekají, nic se neztratí).
+
+1. **Backend 0.7.0** do CS2: workflow *Nasadit backend* (sklad `cs2` stačí), ručně nový soubor
+   [`Prevod.gs`](apps-script/Prevod.gs) a změněné [`Konfigurace.gs`](apps-script/Konfigurace.gs),
+   [`Prehled.gs`](apps-script/Prehled.gs), [`Setup.gs`](apps-script/Setup.gs) + *Nová verze*. Setup není potřeba;
+   po F5 v tabulce přibude v menu *Převod z AppSheetu (Stachema)*.
+2. **Sdílej starou tabulku** z AppSheetu s Gmailem aplikace **jen pro čtení** (Sdílet → zadat Gmail aplikace → *Čtenář*).
+3. Přihlášený jako Gmail aplikace otevři starou tabulku → pravým na list se záznamy → **Kopírovat do → Existující
+   tabulka** → vyber tabulku skladu CS2. V tabulce skladu vznikne list „Kopie … “. (Kdyby *Kopírovat do* chybělo,
+   majitel staré tabulky musí čtenářům povolit stahování a kopírování.)
+4. V tabulce skladu **Aplikace CS → Převod z AppSheetu (Stachema)** → potvrď název zkopírovaného listu → **náhled**.
+   Nic se nezapíše kromě dvou pomocných listů:
+   - `Prevod_AppSheet` – protokol: kolik řádků, kolik se převezme (podle stavu), sloučené duplicity, kolize s aplikací,
+     chyby podle důvodu, všechny hodnoty *Stav položky*, zboží mimo číselník, nové lokace; pod tím řádky, které se
+     nepřevedou, s důvodem,
+   - `Prevod_AppSheet_jmena` – všechny přezdívky ze sloupce *Změnil* s počty. Do sloupce `jmeno` napiš jméno uživatele
+     tak, jak je v listu `Uzivatele` (přesná shoda se doplní sama). Nepřiřazené se zapíšou jako `AppSheet`.
+5. Zkontroluj protokol. Neznámé hodnoty *Stav položky* se nepřevedou – oprav je v kopii listu, nebo je nech být.
+   Po doplnění jmen spusť menu znovu (náhled se přepočítá) a dialog **Zapsat převod teď?** potvrď **Ano**.
+6. Když jsou kolize (stejný záznam už v aplikaci je, např. z testování): **Ano** = přeskočit (doporučeno),
+   **Ne** = přepsat jen ty, kde je AppSheet novější.
+7. Po zápisu se kopie listu sama smaže a v protokolu je *ZAPSÁNO*. Když zápis selže, protokol to napíše – **kopii listu
+   pak smaž ručně** (jsou v ní údaje ze staré aplikace). Opakované spuštění nic nezdvojí.
+8. **Kontrola v aplikaci:** Řízení → Záznamy (Stachema) – záznamy, stav, počty kusů, *Ověřeno* = datum ze staré
+   aplikace; na čtečce otevři pár lokací Stachemy (po stažení dat). Data DEK se nemění.
+9. **Zruš sdílení staré tabulky** s Gmailem aplikace (Sdílet → u Gmailu aplikace *Odebrat přístup*). Listy
+   `Prevod_AppSheet` a `Prevod_AppSheet_jmena` můžeš po kontrole smazat.
+
+Další spuštění upozorní, že převod už proběhl (`prevod_appsheet` v listu `Nastaveni`, podnik STA).
+Na zkoušku: [`docs/testovaci-data/appsheet-zaznamy-ukazka.csv`](docs/testovaci-data/) do testovací tabulky.
 
 ---
 
@@ -462,11 +505,11 @@ Pro **každý** sklad zvlášť:
 1. Otevři tabulku skladu → **Rozšíření → Apps Script**.
 2. **Nahraď celý obsah** všech souborů verzemi z repa (na GitHubu soubor otevři → *Copy raw file*):
    [`appsscript.json`](apps-script/appsscript.json) (v editoru viditelný po zaškrtnutí *Zobrazit soubor manifestu*
-   v Nastavení projektu) a 15 skriptů [`Api.gs`](apps-script/Api.gs), [`Auth.gs`](apps-script/Auth.gs),
+   v Nastavení projektu) a 16 skriptů [`Api.gs`](apps-script/Api.gs), [`Auth.gs`](apps-script/Auth.gs),
    [`Fotky.gs`](apps-script/Fotky.gs), [`Import.gs`](apps-script/Import.gs), [`Konfigurace.gs`](apps-script/Konfigurace.gs),
    [`Kontrola.gs`](apps-script/Kontrola.gs), [`Listy.gs`](apps-script/Listy.gs), [`Opravneni.gs`](apps-script/Opravneni.gs),
-   [`Planovac.gs`](apps-script/Planovac.gs), [`Prehled.gs`](apps-script/Prehled.gs), [`Setup.gs`](apps-script/Setup.gs),
-   [`Sklad.gs`](apps-script/Sklad.gs), [`Sprava.gs`](apps-script/Sprava.gs), [`Ukoly.gs`](apps-script/Ukoly.gs),
+   [`Planovac.gs`](apps-script/Planovac.gs), [`Prehled.gs`](apps-script/Prehled.gs), [`Prevod.gs`](apps-script/Prevod.gs),
+   [`Setup.gs`](apps-script/Setup.gs), [`Sklad.gs`](apps-script/Sklad.gs), [`Sprava.gs`](apps-script/Sprava.gs), [`Ukoly.gs`](apps-script/Ukoly.gs),
    [`Zarizeni.gs`](apps-script/Zarizeni.gs).
    Chybějící soubor přidej (**+** → *Skript*, název bez `.gs`). U přechodu na novou verzi README vždy píše, které
    soubory se změnily – stačí ty.

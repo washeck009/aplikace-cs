@@ -99,14 +99,16 @@ function spocitejPrehled_(podnik, ted) {
     skupiny[klic].bunky.push([text_(mapa[k].kod), dniOd(k)]);
   });
 
-  // Kontroly po lidech a týdnech (započtené = 1 lokace / den / člověk).
+  // Kontroly po lidech a týdnech (započtené = 1 lokace / den / člověk). Převod z AppSheetu se do výkonu nepočítá
+  // (kontrolor není jistý) – má zapocteno = ne, pro jistotu se vynechá i podle akce.
   const tydenNyni = zacatekTydne_(ted);
   const tydny = [];
   for (let i = PREHLED_TYDNU - 1; i >= 0; i--) tydny.push(new Date(tydenNyni.getFullYear(), tydenNyni.getMonth(), tydenNyni.getDate() - 7 * i));
   const lide = {};
   const soucty = tydny.map(function () { return 0; });
   kontrolyOd_(tydny[0]).forEach(function (k) {
-    if (text_(k.podnik) !== podnik || !jeAno_(k.zapocteno) || !(k.cas instanceof Date)) return;
+    if (text_(k.podnik) !== podnik || !jeAno_(k.zapocteno) || !(k.cas instanceof Date)
+      || text_(k.akce) === AKCE_PREVOD_APPSHEET) return;
     const i = Math.floor((zacatekTydne_(k.cas) - tydny[0]) / (7 * DEN_MS) + 0.01);
     if (i < 0 || i >= tydny.length) return;
     const kdo = text_(k.uzivatel);
